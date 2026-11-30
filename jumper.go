@@ -38,6 +38,7 @@ type jumper struct {
 	chromes      map[string]*zp.Theme // profiles' schemes' chrome, built as views need it
 	winFocused   bool                 // the window has the keyboard
 	notesWatched bool                 // listening for clicks on notifications
+	menuRuns     map[string]func()    // what the global menu's items run (menubar.go)
 	schemeEdit   *schemeDraft         // the scheme editor, open
 	stripMenu    bool                 // the tab strip's list of every tab
 	ct           *zp.Theme            // the sidebar's and panes': the app scheme's colours (chrome)
@@ -442,6 +443,7 @@ func (pj *jumper) run() {
 			pj.focusTo = ""
 		}
 		pj.setTitle()
+		pj.syncMenuBar()
 		pj.saveSession()
 		var ev zp.Event
 		select {
@@ -455,7 +457,7 @@ func (pj *jumper) run() {
 			}
 			ev = e
 		}
-		if pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
+		if pj.menuEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
 			continue
 		}
 		pj.handle(ev)

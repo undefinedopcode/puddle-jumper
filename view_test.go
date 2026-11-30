@@ -110,3 +110,56 @@ func TestProfileChrome(t *testing.T) {
 		t.Fatal("not kept for the view")
 	}
 }
+
+func TestMenuBar(t *testing.T) {
+	home(t)
+	pj := testJumper(t)
+	pj.newSpace("A", "", "")
+	if err := pj.newTab(""); err != nil {
+		t.Fatal(err)
+	}
+	items, runs := pj.menuBar()
+	labels := ""
+	for _, m := range items {
+		labels += m.Label + " "
+	}
+	if labels != "&File &Edit &View &Workspace &Help " {
+		t.Fatalf("menus %q", labels)
+	}
+	var find func(items []zp.MenuBarItem, id string) *zp.MenuBarItem
+	find = func(items []zp.MenuBarItem, id string) *zp.MenuBarItem {
+		for i := range items {
+			if items[i].ID == id {
+				return &items[i]
+			}
+			if it := find(items[i].Items, id); it != nil {
+				return it
+			}
+		}
+		return nil
+	}
+	for id := range runs {
+		if find(items, id) == nil {
+			t.Fatalf("%s runs but isn't in a menu", id)
+		}
+	}
+	if it := find(items, "cmd."+cmdNewTab); it == nil || it.Shortcut != "Ctrl+Shift+T" {
+		t.Fatalf("new tab %+v", it)
+	}
+	if it := find(items, "ws.close"); it == nil || !it.Disabled {
+		t.Fatalf("close the only workspace %+v", it)
+	}
+	if it := find(items, "compact"); it == nil || it.Check != zp.MenuCheckBox || it.Checked {
+		t.Fatalf("compact %+v", it)
+	}
+	_, pj.menuRuns = pj.menuBar()
+	pj.menuEvent(zp.MenuChosen{ID: "cmd." + cmdNewTab})
+	if n := len(pj.space().tabs); n != 2 {
+		t.Fatalf("new tab from the menu: %d tabs", n)
+	}
+	_, pj.menuRuns = pj.menuBar()
+	pj.menuEvent(zp.MenuChosen{ID: "compact"})
+	if !pj.settings.Compact {
+		t.Fatal("compact from the menu")
+	}
+}
