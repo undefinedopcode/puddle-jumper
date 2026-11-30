@@ -39,3 +39,35 @@ func TestProgramStatus(t *testing.T) {
 		t.Fatalf("left %d records", len(a.status))
 	}
 }
+
+func TestInbox(t *testing.T) {
+	home(t)
+	pj := testJumper(t)
+	pj.newSpace("A", "", "")
+	if err := pj.newTab(""); err != nil {
+		t.Fatal(err)
+	}
+	a := pj.space()
+	pj.newSpace("B", "", "")
+	pj.switchTo(1)
+	if err := pj.newTab(""); err != nil {
+		t.Fatal(err)
+	}
+	if len(pj.inbox()) != 0 {
+		t.Fatal("inbox not empty")
+	}
+	// Working doesn't need you; blocked does, wherever it is.
+	a.tabs[0].focus.setStatus(zp.TerminalStatus{State: zp.TermStatusWorking})
+	if len(pj.inbox()) != 0 {
+		t.Fatal("working is in the inbox")
+	}
+	a.tabs[0].focus.setStatus(zp.TerminalStatus{State: zp.TermStatusBlocked, Kind: zp.TermNeedsAnswer})
+	in := pj.inbox()
+	if len(in) != 1 || in[0].tab != a.tabs[0] {
+		t.Fatalf("inbox %+v", in)
+	}
+	pj.toolbarEvent(zp.Click{ID: "inbox." + a.tabs[0].id})
+	if pj.space() != a || pj.current() != a.tabs[0] {
+		t.Fatal("not taken to the tab")
+	}
+}

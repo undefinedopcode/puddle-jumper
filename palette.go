@@ -76,6 +76,11 @@ func (pj *jumper) palEntries() []palEntry {
 		}
 	}
 
+	if p := pj.focused(); p != nil {
+		es = append(es,
+			palEntry{key: "copy", title: "Copy", category: "Edit", keywords: "clipboard selection", keys: "Ctrl+Shift+C", run: func() { pj.win.Copy(p.id) }},
+			palEntry{key: "paste", title: "Paste", category: "Edit", keywords: "clipboard", keys: "Ctrl+Shift+V", run: func() { pj.win.Paste(p.id) }})
+	}
 	cmd(cmdZoomIn, "Zoom In", "View", "font size bigger larger")
 	cmd(cmdZoomOut, "Zoom Out", "View", "font size smaller")
 	cmd(cmdZoomReset, "Reset Zoom", "View", "font size")

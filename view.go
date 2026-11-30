@@ -45,29 +45,32 @@ func (pj *jumper) view() *zp.El {
 	if len(pj.space().tabs) == 0 {
 		bodies = append(bodies, pj.emptySpace())
 	}
-	var items []*zp.El
-	for _, p := range pj.settings.Profiles {
-		label := p.Name
-		if p.ID == pj.settings.DefaultProfile {
-			label += "  ★"
-		}
-		items = append(items, zp.MenuItem(t, "profile."+p.ID, label, ""))
-	}
-	cards = append(cards, zp.Row(
-		zp.IconButton(ct, "settings", zp.IconMenu).Tooltip("Settings (Ctrl+,)"),
-		zp.SplitButton(ct, "new", zp.Icon(zp.IconPlus, 14), pj.profileMenu, zp.Menu(t, items...)).
-			Tooltip("New tab (Ctrl+Shift+T); ▾ for a profile"),
-	).Justify(zp.Center).Gap(6))
-
-	sidebar := zp.Scroll(zp.Col(cards...).Gap(8).Padding(sidebarPad)).W(zp.Px(pj.settings.SidebarWidth))
-	main := zp.Row(
-		sidebar,
-		zp.Stack(bodies...).Grow(1).Margin(0, sidebarPad, sidebarPad, 0),
+	// The sidebar: the switcher, the cards (scrolling), and New Tab
+	// pinned at the bottom, as PuddleJumper's.
+	newTab := zp.Row(zp.Icon(iconNew, 14), zp.Text("New Tab")).ID("sidebar.new").
+		Gap(6).Align(zp.Center).Justify(zp.Center).H(zp.Px(30)).Radius(6).Fg(ct.TextDim).
+		Cursor(zp.CursorPointer).Transition(ct.Transition / 2).
+		Hover(func(s *zp.Style) { s.Background, s.Foreground = ct.Hover, ct.Text }).
+		Tooltip("New tab (" + keysOf(cmdNewTab) + ")")
+	sidebar := zp.Col(
+		zp.Col(pj.spaceHeader()).Padding(sidebarPad, sidebarPad, 4, sidebarPad),
+		zp.Scroll(zp.Col(cards[1:]...).Gap(8).Padding(4, sidebarPad, sidebarPad, sidebarPad)).Grow(1),
+		zp.Col(newTab).Padding(0, sidebarPad, sidebarPad, sidebarPad),
+	).W(zp.Px(pj.settings.SidebarWidth)).Shrink(0)
+	main := zp.Col(
+		zp.Row(
+			sidebar,
+			zp.Stack(bodies...).Grow(1).Margin(0, sidebarPad, 0, 0),
+		).Grow(1).MinH(zp.Px(0)),
+		pj.statusBar(ct),
 	).Grow(1).Bg(ct.Window).Fg(ct.Text)
 	root := zp.Stack(main, pj.prefsView(), pj.spaceDialog(), pj.closeSpaceBox(), pj.renameDialog(), pj.paletteView(), pj.quitBox(), pj.pasteBox()).Grow(1)
+	ft := t // the frame's: the toolbar sits in it
 	if pj.settings.FrameColours {
 		root.FrameTheme(ct)
+		ft = ct
 	}
+	root.Titlebar(pj.toolbar(ft))
 	return root
 }
 

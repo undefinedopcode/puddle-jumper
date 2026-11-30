@@ -33,6 +33,7 @@ type jumper struct {
 	zoomed       bool           // the font size was zoomed: -size no longer holds
 	renaming     *renameDraft   // the Rename Tab dialog
 	pal          *palState      // the command palette, while open
+	inboxOpen    bool           // the toolbar's bell menu
 	ct           *zp.Theme      // the sidebar's and panes': the app scheme's colours (chrome)
 	quitting     []running      // asking before quitting with these running
 	wsRunning    []running      // what's running in wsClosing
@@ -154,7 +155,7 @@ func (pj *jumper) newPane(profile, dir string) (*pane, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &pane{id: pj.id("pane"), profile: r.profile, term: term, startDir: o.Dir}, nil
+	return &pane{id: pj.id("pane"), profile: r.profile, term: term, startDir: o.Dir, scrollback: o.Scrollback}, nil
 }
 
 // dirOf is where a pane's shell is now.
@@ -437,7 +438,7 @@ func (pj *jumper) run() {
 			}
 			ev = e
 		}
-		if pj.quitEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
+		if pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
 			continue
 		}
 		pj.handle(ev)
@@ -450,7 +451,7 @@ func (pj *jumper) handle(ev zp.Event) {
 		pj.command(e.ID)
 	case zp.Click:
 		switch {
-		case e.ID == "new":
+		case e.ID == "new", e.ID == "sidebar.new":
 			pj.command(cmdNewTab)
 		case e.ID == "settings":
 			pj.command(cmdSettings)
@@ -514,6 +515,10 @@ func (pj *jumper) handle(ev zp.Event) {
 		if _, _, p := pj.paneOf(e.ID); p != nil {
 			p.status = nil
 		}
+	case zp.TerminalResized:
+		if _, _, p := pj.paneOf(e.ID); p != nil {
+			p.cols, p.rows = e.Cols, e.Rows
+		}
 	case zp.TerminalTyped:
 		if _, _, p := pj.paneOf(e.ID); p != nil {
 			p.markSeen()
@@ -556,13 +561,15 @@ func (pj *jumper) refocus() {
 
 // setTitle names the window after the focused pane.
 func (pj *jumper) setTitle() {
-	title := "PuddleJumper"
+	// As PuddleJumper's: the terminal's title, the workspace, the app.
+	var parts []string
 	if p := pj.focused(); p != nil && p.title != "" {
-		title = p.title + " — PuddleJumper"
+		parts = append(parts, p.title)
 	}
 	if len(pj.spaces) > 1 {
-		title += " · " + pj.space().name
+		parts = append(parts, pj.space().name)
 	}
+	title := strings.Join(append(parts, "PuddleJumper"), " — ")
 	if title != pj.title {
 		pj.title = title
 		pj.win.SetTitle(title)

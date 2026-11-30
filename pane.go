@@ -7,9 +7,11 @@ import (
 // pane is a node of a tab's layout: a terminal (a leaf), or a split of
 // two panes, side by side or (vertical) stacked.
 type pane struct {
-	status map[string]*statusRec // what its programs say they're doing, by record (OSC 7501)
-	id     string
-	parent *pane
+	cols, rows int                   // its grid, as last sized
+	scrollback int                   // lines kept, as it was started with
+	status     map[string]*statusRec // what its programs say they're doing, by record (OSC 7501)
+	id         string
+	parent     *pane
 
 	// A leaf.
 	term     *ghostty.Terminal

@@ -102,8 +102,8 @@ func (pj *jumper) spaceHeader() *zp.El {
 	if pj.otherUnseen() {
 		row.Kids(zp.Dot(t.Accent, 6).Tooltip("Output in another workspace"))
 	}
-	row.Kids(zp.Spacer(), zp.Icon(zp.IconChevronDown, 14).Fg(t.TextDim))
-	row.ID("ws").Align(zp.Center).Gap(8).Padding(6, 10).Radius(t.ControlRadius).Cursor(zp.CursorPointer).
+	row.Kids(zp.Icon(zp.IconChevronDown, 14).Fg(t.TextDim))
+	row.ID("ws").Align(zp.Center).Justify(zp.Center).Gap(8).Padding(6, 10).Radius(t.ControlRadius).Cursor(zp.CursorPointer).
 		Hover(func(s *zp.Style) { s.Background = t.Hover }).
 		Tooltip("Workspaces (Ctrl+Shift+PgUp / PgDown)").
 		Popover(pj.wsMenu, pj.spaceMenu())

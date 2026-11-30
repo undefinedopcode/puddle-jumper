@@ -80,8 +80,14 @@ func rank(r *statusRec) int {
 
 // tabStatus is the most pressing record in a tab's panes, or nil.
 func tabStatus(t *tab) *statusRec {
+	return mostPressing(t.root.leaves()...)
+}
+
+// mostPressing is the most pressing record in these panes, or nil: the
+// highest rank, the latest of those.
+func mostPressing(ps ...*pane) *statusRec {
 	var best *statusRec
-	for _, p := range t.root.leaves() {
+	for _, p := range ps {
 		for _, r := range p.status {
 			k := rank(r)
 			if k == 0 {
