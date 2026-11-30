@@ -31,14 +31,10 @@ func styleSheet(s *Settings) *zp.StyleSheet {
 func (pj *jumper) view() *zp.El {
 	pj.ct = pj.chrome()
 	t, ct := pj.theme, pj.ct
-	cards := []*zp.El{pj.spaceHeader()}
 	var bodies []*zp.El
 	for wi, w := range pj.spaces {
 		for i, tb := range w.tabs {
 			shown := wi == pj.cur && i == w.active
-			if wi == pj.cur {
-				cards = append(cards, pj.card(tb, shown))
-			}
 			bodies = append(bodies, zp.Col(pj.paneView(tb, tb.root)).Grow(1).Invisible(!shown))
 		}
 	}
@@ -54,7 +50,7 @@ func (pj *jumper) view() *zp.El {
 		Tooltip("New tab (" + keysOf(cmdNewTab) + ")")
 	sidebar := zp.Col(
 		zp.Col(pj.spaceHeader()).Padding(sidebarPad, sidebarPad, 4, sidebarPad),
-		zp.Scroll(zp.Col(cards[1:]...).Gap(8).Padding(4, sidebarPad, sidebarPad, sidebarPad)).Grow(1),
+		zp.Scroll(zp.Col(pj.sidebarCards()...).Gap(pj.cardGap()).Padding(4, sidebarPad, sidebarPad, sidebarPad)).Grow(1),
 		zp.Col(newTab).Padding(0, sidebarPad, sidebarPad, sidebarPad),
 	).W(zp.Px(pj.settings.SidebarWidth)).Shrink(0)
 	main := zp.Col(
@@ -254,6 +250,15 @@ func (pj *jumper) card(tb *tab, shown bool) *zp.El {
 		).Gap(1),
 	).ID(tb.id+".card").Class("card").Gap(6).Padding(cardPad).Radius(6).Border(2, zp.Transparent).Cursor(zp.CursorPointer).
 		Bg(t.Surface).Transition(t.Transition / 2)
+	pj.cardState(card, tb, shown)
+	return card
+}
+
+// cardState styles a card, full or compact, for being the shown tab's
+// (tinted and outlined in the accent) or not (lifted on hover), and
+// gives it its menu.
+func (pj *jumper) cardState(card *zp.El, tb *tab, shown bool) {
+	t := pj.ct
 	if shown {
 		card.Bg(t.Surface.Mix(t.Accent, 0.22)).Border(2, t.Accent)
 	} else {
@@ -263,7 +268,6 @@ func (pj *jumper) card(tb *tab, shown bool) *zp.El {
 	if m := pj.cardMenuOpen; m != nil && m.tab == tb {
 		card.PopoverAt(true, m.x, m.y, pj.cardMenu(tb))
 	}
-	return card
 }
 
 // tabDetail is a card's second line, as PuddleJumper's: the program in
@@ -282,6 +286,14 @@ func tabDetail(tb *tab) string {
 		return prog + " · " + dir
 	}
 	return dir
+}
+
+// cardGap is the space between cards: less between compact ones.
+func (pj *jumper) cardGap() float32 {
+	if pj.settings.Compact {
+		return 6
+	}
+	return 8
 }
 
 // The sidebar's spacing: its padding, and a card's.

@@ -26,19 +26,20 @@ type jumper struct {
 	cmd      []string    // a program for every new pane, from the command line
 	warned   map[string]bool
 
-	paste        *pendingPaste  // a multi-line paste waiting to be confirmed
-	profileMenu  bool           // the New Tab button's menu is open
-	wsMenu       bool           // the workspace switcher's menu is open
-	cardMenuOpen *cardMenuState // a tab card's context menu
-	zoomed       bool           // the font size was zoomed: -size no longer holds
-	renaming     *renameDraft   // the Rename Tab dialog
-	pal          *palState      // the command palette, while open
-	inboxOpen    bool           // the toolbar's bell menu
-	ct           *zp.Theme      // the sidebar's and panes': the app scheme's colours (chrome)
-	quitting     []running      // asking before quitting with these running
-	wsRunning    []running      // what's running in wsClosing
-	wsEdit       *wsDraft       // the workspace dialog, while it's open
-	wsClosing    *workspace     // asking before closing this one
+	paste        *pendingPaste   // a multi-line paste waiting to be confirmed
+	profileMenu  bool            // the New Tab button's menu is open
+	wsMenu       bool            // the workspace switcher's menu is open
+	cardMenuOpen *cardMenuState  // a tab card's context menu
+	zoomed       bool            // the font size was zoomed: -size no longer holds
+	renaming     *renameDraft    // the Rename Tab dialog
+	pal          *palState       // the command palette, while open
+	inboxOpen    bool            // the toolbar's bell menu
+	collapsed    map[string]bool // the sidebar's folded groups, by key
+	ct           *zp.Theme       // the sidebar's and panes': the app scheme's colours (chrome)
+	quitting     []running       // asking before quitting with these running
+	wsRunning    []running       // what's running in wsClosing
+	wsEdit       *wsDraft        // the workspace dialog, while it's open
+	wsClosing    *workspace      // asking before closing this one
 
 	spaces  []*workspace
 	cur     int // the workspace shown
@@ -453,6 +454,12 @@ func (pj *jumper) handle(ev zp.Event) {
 		switch {
 		case e.ID == "new", e.ID == "sidebar.new":
 			pj.command(cmdNewTab)
+		case strings.HasPrefix(e.ID, "group."):
+			if pj.collapsed == nil {
+				pj.collapsed = map[string]bool{}
+			}
+			k := strings.TrimPrefix(e.ID, "group.")
+			pj.collapsed[k] = !pj.collapsed[k]
 		case e.ID == "settings":
 			pj.command(cmdSettings)
 		case e.ID == "new.menu":

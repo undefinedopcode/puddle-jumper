@@ -81,6 +81,22 @@ func (pj *jumper) palEntries() []palEntry {
 			palEntry{key: "copy", title: "Copy", category: "Edit", keywords: "clipboard selection", keys: "Ctrl+Shift+C", run: func() { pj.win.Copy(p.id) }},
 			palEntry{key: "paste", title: "Paste", category: "Edit", keywords: "clipboard", keys: "Ctrl+Shift+V", run: func() { pj.win.Paste(p.id) }})
 	}
+	compact := "Compact Sidebar"
+	if pj.settings.Compact {
+		compact = "Full Sidebar Cards"
+	}
+	add("compact", compact, "View", "cards thumbnails dense small", func() {
+		pj.change(func(s *Settings) { s.Compact = !s.Compact })
+		pj.saveSettings()
+	})
+	for _, g := range groupBys {
+		if g.Value != pj.settings.GroupBy {
+			add("group."+g.Value, "Group Sidebar By: "+g.Label, "View", "cards headers", func() {
+				pj.change(func(s *Settings) { s.GroupBy = g.Value })
+				pj.saveSettings()
+			})
+		}
+	}
 	cmd(cmdZoomIn, "Zoom In", "View", "font size bigger larger")
 	cmd(cmdZoomOut, "Zoom Out", "View", "font size smaller")
 	cmd(cmdZoomReset, "Reset Zoom", "View", "font size")

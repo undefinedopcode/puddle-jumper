@@ -142,6 +142,8 @@ func migrate(s *Settings, path string) error {
 	num("window/height", func(f float64) { s.Window.Height = float32(f) })
 	flag("window/maximized", func(b bool) { s.Window.Maximized = b })
 	num("window/sidebarWidth", func(f float64) { s.SidebarWidth = float32(f) })
+	flag("appearance/sidebarCompact", func(b bool) { s.Compact = b })
+	str("appearance/sidebarGroupBy", func(v string) { s.GroupBy = v })
 
 	// Profiles keep their IDs, which PuddleJumper's saved session uses.
 	var ps []Profile

@@ -35,6 +35,8 @@ type Settings struct {
 	TrimPaste    bool `json:"trimPaste"`
 
 	SidebarWidth float32 `json:"sidebarWidth"`
+	Compact      bool    `json:"sidebarCompact"` // small thumbnails, details beside them
+	GroupBy      string  `json:"sidebarGroupBy"` // "", session, host or kind
 	Window       struct {
 		Width     float32 `json:"width"`
 		Height    float32 `json:"height"`
@@ -93,6 +95,11 @@ func (s *Settings) fix() {
 		s.Scrollback = d.Scrollback
 	}
 	s.SidebarWidth = max(140, min(s.SidebarWidth, 600))
+	switch s.GroupBy {
+	case "", "session", "host", "kind":
+	default:
+		s.GroupBy = ""
+	}
 	if s.Window.Width < 480 || s.Window.Height < 300 {
 		s.Window = d.Window
 	}

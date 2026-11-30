@@ -28,3 +28,30 @@ func TestChromeColours(t *testing.T) {
 		}
 	}
 }
+
+func TestSidebarCards(t *testing.T) {
+	home(t)
+	pj := testJumper(t)
+	pj.theme = &zp.DarkTheme
+	pj.ct = pj.chrome()
+	pj.newSpace("A", "", "")
+	for range 2 {
+		if err := pj.newTab(""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Local tabs share every grouping's one group: no headers.
+	for _, by := range []string{"", "kind", "host", "session"} {
+		pj.settings.GroupBy = by
+		if n := len(pj.sidebarCards()); n != 2 {
+			t.Fatalf("grouped by %q: %d elements, want the 2 cards", by, n)
+		}
+	}
+	pj.settings.Compact = true
+	if n := len(pj.sidebarCards()); n != 2 {
+		t.Fatalf("compact: %d", n)
+	}
+	if w := pj.compactThumbW(); w < compactThumbMinW || w > compactThumbMaxW {
+		t.Fatalf("thumbnail width %v", w)
+	}
+}

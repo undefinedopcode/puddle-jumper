@@ -205,6 +205,11 @@ func (pj *jumper) appearancePage() *zp.El {
 				{Value: "program", Label: "As the program asks"}, {Value: "on", Label: "Always"}, {Value: "off", Label: "Never"},
 			}, s.CursorBlink)),
 		),
+		pj.section("Sidebar",
+			pj.field("Compact cards", "A small thumbnail, the details beside it.", zp.Switch(t, "set.compact", "", s.Compact)),
+			pj.field("Group cards by", "Headers show when there's more than one group.", zp.Select(t, "set.groupby", groupBys, s.GroupBy).W(zp.Px(170))),
+			pj.field("Width", "", zp.NumberInput(t, "set.sidebarw", float64(s.SidebarWidth), 140, 600, 10).Suffix("px")),
+		),
 	)
 }
 
@@ -343,6 +348,8 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			pj.change(func(s *Settings) { s.Scheme = e.Value })
 		case "set.blink":
 			pj.change(func(s *Settings) { s.CursorBlink = e.Value })
+		case "set.groupby":
+			pj.change(func(s *Settings) { s.GroupBy = e.Value })
 		case "set.p.scheme":
 			edit(func(pr *Profile) { pr.Scheme = optional(e.Value) })
 		case "set.p.font":
@@ -367,6 +374,8 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			pj.change(func(s *Settings) { s.PaneGap = float32(v) })
 		case "set.scrollback":
 			pj.change(func(s *Settings) { s.Scrollback = int(v) })
+		case "set.sidebarw":
+			pj.change(func(s *Settings) { s.SidebarWidth = float32(v) })
 		case "set.p.size":
 			edit(func(pr *Profile) {
 				pr.FontSize = nil
@@ -384,6 +393,8 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			pj.change(func(s *Settings) { s.BoldBright = e.On })
 		case "set.frame":
 			pj.change(func(s *Settings) { s.FrameColours = e.On })
+		case "set.compact":
+			pj.change(func(s *Settings) { s.Compact = e.On })
 		case "set.confirmclose":
 			pj.change(func(s *Settings) { s.ConfirmClose = e.On })
 		case "set.reopen":
