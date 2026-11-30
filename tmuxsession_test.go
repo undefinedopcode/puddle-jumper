@@ -5,10 +5,12 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	zp "github.com/undefinedopcode/zeropoint"
+	"github.com/undefinedopcode/zeropoint/ghostty"
 
 	"github.com/undefinedopcode/puddle-jumper/tmux"
 )
@@ -159,3 +161,40 @@ func paneText(p *pane) string {
 }
 
 func clickOn(id string) zp.Click { return zp.Click{ID: id} }
+
+// A pane restored into a terminal taller than tmux's pane: history fills
+// it from the bottom, and the cursor goes where tmux has it counted from
+// there (it used to land a row or more above).
+func TestTmuxCursorAfterCapture(t *testing.T) {
+	src := &paneSource{}
+	src.cond = sync.NewCond(&src.mu)
+	term, err := ghostty.Start(ghostty.Options{Source: src, NoReplies: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	term.Resize(40, 12, 8, 16)
+	var lines []string
+	for i := range 20 {
+		lines = append(lines, fmt.Sprint("history ", i))
+	}
+	lines = append(lines, "top", "sh$ ")
+	for range 8 {
+		lines = append(lines, "")
+	}
+	// tmux's pane: 10 rows, the cursor after the prompt on its second.
+	src.feed([]byte(strings.Join(lines, "\r\n") + cursorAt(4, 1, 10)))
+	deadline := time.Now().Add(3 * time.Second)
+	var sc zp.TermScreen
+	for {
+		term.Update(&sc)
+		if sc.Cursor.X == 4 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	// The screen's last 10 rows are tmux's: its row 1 is our row 3.
+	if sc.Cursor.X != 4 || sc.Cursor.Y != 3 {
+		t.Fatalf("cursor at %d,%d, want 4,3", sc.Cursor.X, sc.Cursor.Y)
+	}
+}

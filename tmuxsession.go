@@ -279,19 +279,20 @@ func (s *tmuxSession) restoreWindows() {
 			}
 			s.addWindow(tmux.ParseID(f[0]), f[2], name, f[1] == "1")
 		}
-		s.command("list-panes -s -F '#{pane_id} #{alternate_on} #{cursor_x} #{cursor_y}'", func(ok bool, lines []string) {
+		s.command("list-panes -s -F '#{pane_id} #{alternate_on} #{cursor_x} #{cursor_y} #{pane_height}'", func(ok bool, lines []string) {
 			listed := map[int]bool{}
 			if ok {
 				for _, line := range lines {
 					f := strings.Fields(line)
-					if len(f) < 4 {
+					if len(f) < 5 {
 						continue
 					}
 					id := tmux.ParseID(f[0])
 					x, _ := strconv.Atoi(f[2])
 					y, _ := strconv.Atoi(f[3])
+					h, _ := strconv.Atoi(f[4])
 					listed[id] = true
-					s.restorePane(id, f[1] == "1", x, y)
+					s.restorePane(id, f[1] == "1", x, y, h)
 				}
 			}
 			// Anything still held that tmux didn't list will never get
@@ -312,7 +313,7 @@ func (s *tmuxSession) restoreWindows() {
 // capture: with colours (-e) and wrapped lines joined (-J) to rewrap at
 // its width; a full-screen program's screen alone, on the alternate
 // screen, with each line's blanks (-N), which hold its background.
-func (s *tmuxSession) restorePane(id int, alternate bool, x, y int) {
+func (s *tmuxSession) restorePane(id int, alternate bool, x, y, height int) {
 	s.mu.Lock()
 	s.restoring[id] = true
 	s.mu.Unlock()
@@ -335,12 +336,23 @@ func (s *tmuxSession) restorePane(id int, alternate bool, x, y int) {
 			b = append(b, "\x1b[?1049h\x1b[H\x1b[2J"...)
 		}
 		b = append(b, strings.Join(lines, "\r\n")...)
-		b = append(b, cursorTo(x, y)...)
+		b = append(b, cursorAt(x, y, height)...)
 		src.feed(b)
 	})
 }
 
-func cursorTo(x, y int) string { return fmt.Sprintf("\x1b[0m\x1b[%d;%dH", y+1, x+1) }
+// cursorAt puts the cursor where tmux has it, after a capture of a pane
+// height rows high: counted up from the capture's last line, which is
+// the screen's last row. (Not from the top: the terminal may be a row or
+// two taller than tmux's pane just then, and history fills it from the
+// bottom.)
+func cursorAt(x, y, height int) string {
+	s := "\x1b[0m\r"
+	if up := height - 1 - y; up > 0 { // CUU 0 would move one
+		s += fmt.Sprintf("\x1b[%dA", up)
+	}
+	return s + fmt.Sprintf("\x1b[%dG", x+1)
+}
 
 // resync catches a paused pane up: continue, and redraw its screen from a
 // capture (which has whatever arrives meanwhile).
@@ -352,16 +364,17 @@ func (s *tmuxSession) resync(id int) {
 // redraw draws a pane's screen afresh from a capture, its cursor where
 // tmux has it; a full-screen program's on the alternate screen.
 func (s *tmuxSession) redraw(id int) {
-	s.command("display-message -p -t "+tmux.Pane(id)+" '#{cursor_x} #{cursor_y} #{alternate_on}'", func(ok bool, lines []string) {
+	s.command("display-message -p -t "+tmux.Pane(id)+" '#{cursor_x} #{cursor_y} #{alternate_on} #{pane_height}'", func(ok bool, lines []string) {
 		if !ok || len(lines) == 0 {
 			return
 		}
 		f := strings.Fields(lines[0])
-		if len(f) < 3 {
+		if len(f) < 4 {
 			return
 		}
 		x, _ := strconv.Atoi(f[0])
 		y, _ := strconv.Atoi(f[1])
+		h, _ := strconv.Atoi(f[3])
 		screen := "\x1b[?1049l"
 		if f[2] == "1" {
 			screen = "\x1b[?1049h"
@@ -370,7 +383,7 @@ func (s *tmuxSession) redraw(id int) {
 			s.mu.Lock()
 			defer s.mu.Unlock()
 			if src := s.sources[id]; ok && src != nil {
-				src.feed([]byte(screen + "\x1b[0m\x1b[H\x1b[2J" + strings.Join(lines, "\r\n") + cursorTo(x, y)))
+				src.feed([]byte(screen + "\x1b[0m\x1b[H\x1b[2J" + strings.Join(lines, "\r\n") + cursorAt(x, y, h)))
 			}
 		})
 	})
