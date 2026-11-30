@@ -1,0 +1,5 @@
+# A local workspace pointing at a zeropoint checkout (../gopu), for
+# changing both at once.
+go.work
+go.work.sum
+/puddle-jumper
