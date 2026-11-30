@@ -35,9 +35,11 @@ type jumper struct {
 	spaces  []*workspace
 	cur     int // the workspace shown
 	nextID  int
-	title   string // the window's, as last set
-	focusTo string // the pane to give the keyboard, after the next Show
-	saved   string // the session as last written
+	title   string  // the window's, as last set
+	focusTo string  // the pane to give the keyboard, after the next Show
+	saved   string  // the session as last written
+	winW    float32 // the window's content size, logical px (Resize)
+	winH    float32
 }
 
 // pendingPaste is a paste held back for the user to confirm.
@@ -471,6 +473,8 @@ func (pj *jumper) handle(ev zp.Event) {
 		if _, t, p := pj.paneOf(e.ID); p != nil {
 			pj.closePane(t, p)
 		}
+	case zp.Resize:
+		pj.winW, pj.winH = e.W, e.H
 	case zp.CloseRequest:
 		pj.saveSettings()
 		pj.win.Close()

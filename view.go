@@ -56,10 +56,10 @@ func (pj *jumper) view() *zp.El {
 			Tooltip("New tab (Ctrl+Shift+T); ▾ for a profile"),
 	).Justify(zp.Center).Gap(6))
 
-	sidebar := zp.Scroll(zp.Col(cards...).Gap(8).Padding(10)).W(zp.Px(pj.settings.SidebarWidth))
+	sidebar := zp.Scroll(zp.Col(cards...).Gap(8).Padding(sidebarPad)).W(zp.Px(pj.settings.SidebarWidth))
 	main := zp.Row(
 		sidebar,
-		zp.Stack(bodies...).Grow(1).Margin(0, 10, 10, 0),
+		zp.Stack(bodies...).Grow(1).Margin(0, sidebarPad, sidebarPad, 0),
 	).Grow(1)
 	return zp.Stack(main, pj.prefsView(), pj.spaceDialog(), pj.closeSpaceBox(), pj.pasteBox()).Grow(1)
 }
@@ -164,18 +164,52 @@ func (pj *jumper) card(tb *tab, shown bool) *zp.El {
 		label = append(label, zp.Dot(t.Accent, 6).Tooltip("Output since you last looked"))
 	}
 	label = append(label, zp.Text(title).Size(12).Ellipsis().Grow(1).MinW(zp.Px(0)))
-	if n := len(tb.root.leaves()); n > 1 {
-		label = append(label, zp.Text(strings.Repeat("▪", min(n, 4))).Size(9).Fg(t.TextDim).Tooltip("panes"))
-	}
 	label = append(label, zp.IconButton(t, tb.id+".close-tab", zp.IconClose).Size(12).Tooltip("Close tab (Ctrl+Shift+W)"))
 	card := zp.Col(
-		zp.TerminalPreview(t, f.term).H(zp.Px(104)).Radius(6),
+		pj.thumb(tb, tb.root).H(zp.Px(pj.thumbH())),
 		zp.Row(label...).Align(zp.Center).Gap(4),
-	).ID(tb.id + ".card").Gap(6).Padding(8).Radius(10).Cursor(zp.CursorPointer)
+	).ID(tb.id+".card").Gap(6).Padding(cardPad).Radius(10).Border(1, zp.Transparent).Cursor(zp.CursorPointer)
 	if shown {
 		card.Bg(t.Surface).Border(1, t.Accent.WithAlpha(0.6))
 	}
 	return card
+}
+
+// The sidebar's spacing: its padding, and a card's.
+const (
+	sidebarPad = 10
+	cardPad    = 8
+)
+
+// thumbH is a card's preview height: its width, shaped like the panes'
+// area (the window right of the sidebar, inside its margins).
+func (pj *jumper) thumbH() float32 {
+	w := pj.settings.SidebarWidth - 2*sidebarPad - 2*cardPad - 2 // a card's border
+	areaW := pj.winW - pj.settings.SidebarWidth - sidebarPad
+	areaH := pj.winH - sidebarPad
+	if areaW <= 0 || areaH <= 0 {
+		return w * 10 / 16 // before the first Resize
+	}
+	return max(40, min(w*areaH/areaW, 2*w))
+}
+
+// thumb is a tab's preview: its panes' terminals, arranged as its splits
+// are, the focused one outlined when there are several.
+func (pj *jumper) thumb(tb *tab, p *pane) *zp.El {
+	t := pj.theme
+	if p.leaf() {
+		e := zp.TerminalPreview(t, p.term).Grow(1).Radius(4).Clip()
+		if p == tb.focus && !tb.root.leaf() {
+			e.Border(1, t.Accent.WithAlpha(0.8))
+		}
+		return e
+	}
+	a := pj.thumb(tb, p.a).Grow(p.ratio).Basis(zp.Px(0)).MinW(zp.Px(0)).MinH(zp.Px(0))
+	b := pj.thumb(tb, p.b).Grow(1 - p.ratio).Basis(zp.Px(0)).MinW(zp.Px(0)).MinH(zp.Px(0))
+	if p.vertical {
+		return zp.Col(a, b).Gap(2).Grow(1)
+	}
+	return zp.Row(a, b).Gap(2).Grow(1)
 }
 
 // shortDir is a directory for a title strip: ~ for home.
