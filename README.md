@@ -44,6 +44,7 @@ use (
 | Ctrl+Shift+N / M | next / previous pane |
 | Ctrl+Alt+Arrow | move to the pane in that direction |
 | Ctrl+Shift+PgDown / PgUp | next / previous workspace |
+| Ctrl+Shift+A | command palette: every action, by typing part of its name |
 | Ctrl+, | settings |
 | Ctrl+= / Ctrl+- / Ctrl+0 | zoom in / out / reset (the font size, saved) |
 | Ctrl+Shift+C / V | copy / paste |

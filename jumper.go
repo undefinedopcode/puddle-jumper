@@ -32,6 +32,7 @@ type jumper struct {
 	cardMenuOpen *cardMenuState // a tab card's context menu
 	zoomed       bool           // the font size was zoomed: -size no longer holds
 	renaming     *renameDraft   // the Rename Tab dialog
+	pal          *palState      // the command palette, while open
 	wsEdit       *wsDraft       // the workspace dialog, while it's open
 	wsClosing    *workspace     // asking before closing this one
 
@@ -79,6 +80,7 @@ const (
 	cmdZoomReset  = "zoom-reset"
 	cmdNextSpace  = "next-workspace"
 	cmdPrevSpace  = "prev-workspace"
+	cmdPalette    = "palette"
 )
 
 // post runs f on run's goroutine, which owns the app's state.
@@ -91,6 +93,7 @@ func (pj *jumper) post(f func()) {
 var shortcuts = []zp.Shortcut{
 	{ID: cmdNewTab, Key: 't', Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdSettings, Key: ',', Mods: zp.ModCtrl},
+	{ID: cmdPalette, Key: 'a', Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdCloseTab, Key: 'w', Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdNextTab, Key: zp.KeyTab, Mods: zp.ModCtrl},
 	{ID: cmdPrevTab, Key: zp.KeyTab, Mods: zp.ModCtrl | zp.ModShift},
@@ -342,6 +345,13 @@ func (pj *jumper) command(id string) {
 	switch id {
 	case cmdNewTab:
 		err = pj.newTab("")
+	case cmdPalette:
+		if pj.pal != nil {
+			pj.pal = nil
+			pj.refocus()
+		} else {
+			pj.pal = &palState{}
+		}
 	case cmdZoomIn:
 		pj.zoom(+0.5)
 	case cmdZoomOut:
@@ -424,7 +434,7 @@ func (pj *jumper) run() {
 			}
 			ev = e
 		}
-		if pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
+		if pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
 			continue
 		}
 		pj.handle(ev)

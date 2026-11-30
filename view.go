@@ -61,7 +61,7 @@ func (pj *jumper) view() *zp.El {
 		sidebar,
 		zp.Stack(bodies...).Grow(1).Margin(0, sidebarPad, sidebarPad, 0),
 	).Grow(1)
-	return zp.Stack(main, pj.prefsView(), pj.spaceDialog(), pj.closeSpaceBox(), pj.renameDialog(), pj.pasteBox()).Grow(1)
+	return zp.Stack(main, pj.prefsView(), pj.spaceDialog(), pj.closeSpaceBox(), pj.renameDialog(), pj.paletteView(), pj.pasteBox()).Grow(1)
 }
 
 // pasteBox asks before a paste of several lines goes to a terminal.
@@ -154,13 +154,7 @@ func (pj *jumper) terminal(p *pane) *zp.El {
 // pane, and its title.
 func (pj *jumper) card(tb *tab, shown bool) *zp.El {
 	t := pj.theme
-	title := tb.name
-	if title == "" {
-		title = tb.focus.title
-	}
-	if title == "" {
-		title = "shell"
-	}
+	title := tabTitle(tb)
 	var label []*zp.El
 	if tb.unseen {
 		label = append(label, zp.Dot(t.Accent, 6).Tooltip("Output since you last looked"))
