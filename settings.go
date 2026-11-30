@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Settings are the app's, stored as JSON in the user's config directory
@@ -144,24 +145,25 @@ type resolved struct {
 func (s *Settings) resolve(id string) resolved {
 	p := s.profile(id)
 	r := resolved{profile: p.ID, font: s.Font, size: s.FontSize, scheme: s.Scheme}
-	if p.Font != nil && *p.Font != "" {
+	set := func(v *string) bool { return v != nil && strings.TrimSpace(*v) != "" }
+	if set(p.Font) {
 		r.font = *p.Font
 	}
 	if p.FontSize != nil && *p.FontSize > 0 {
 		r.size = *p.FontSize
 	}
-	if p.Scheme != nil && *p.Scheme != "" {
+	if set(p.Scheme) {
 		r.scheme = *p.Scheme
 	}
-	if p.Shell != nil && *p.Shell != "" {
-		r.command = append([]string{*p.Shell}, p.Args...)
+	if set(p.Shell) {
+		r.command = append([]string{expandHome(strings.TrimSpace(*p.Shell))}, p.Args...)
 	}
 	// As in PuddleJumper, an explicit per-run shell wins over profiles.
 	if sh := os.Getenv("PUDDLEJUMPER_SHELL"); sh != "" {
 		r.command = []string{sh}
 	}
-	if p.Dir != nil {
-		r.dir = expandHome(*p.Dir)
+	if set(p.Dir) {
+		r.dir = expandHome(strings.TrimSpace(*p.Dir))
 	}
 	return r
 }

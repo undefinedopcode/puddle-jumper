@@ -27,30 +27,38 @@ func main() {
 	if migrated != "" {
 		log.Printf("puddle-jumper: took settings and profiles from %s", migrated)
 	}
-	// The command line overrides the settings for this run only; nothing
-	// saves the settings after this yet.
-	if *font != "" {
-		settings.Font = *font
-	}
-	if *size > 0 {
-		settings.FontSize = float32(*size)
-	}
-	if *scheme != "" {
-		settings.Scheme = *scheme
-	}
+	// The command line overrides the settings for this run only: the
+	// settings dialog saves the stored ones, without these.
+	defaultProfile := ""
 	if *profile != "" {
-		found := false
 		for _, p := range settings.Profiles {
 			if p.ID == *profile || p.Name == *profile {
-				settings.DefaultProfile, found = p.ID, true
+				defaultProfile = p.ID
 				break
 			}
 		}
-		if !found {
+		if defaultProfile == "" {
 			fmt.Fprintf(os.Stderr, "puddle-jumper: no profile %q\n", *profile)
 			os.Exit(2)
 		}
 	}
+	override := func(s *Settings) {
+		if *font != "" {
+			s.Font = *font
+		}
+		if *size > 0 {
+			s.FontSize = float32(*size)
+		}
+		if *scheme != "" {
+			s.Scheme = *scheme
+		}
+		if defaultProfile != "" && s.profileIndex(defaultProfile) >= 0 {
+			s.DefaultProfile = defaultProfile
+		}
+	}
+	file := settings
+	settings = file.clone()
+	override(settings)
 
 	app, err := zp.NewApp()
 	if err != nil {
@@ -69,7 +77,10 @@ func main() {
 		app:      app,
 		theme:    &theme,
 		settings: settings,
+		file:     file,
+		override: override,
 		warned:   map[string]bool{},
+		posts:    make(chan func(), 8),
 	}
 	if len(flag.Args()) > 0 {
 		pj.cmd = flag.Args()

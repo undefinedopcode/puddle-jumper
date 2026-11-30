@@ -15,8 +15,12 @@ type jumper struct {
 	app      *zp.App
 	win      *zp.Window
 	theme    *zp.Theme
-	settings *Settings
-	cmd      []string // a program for every new pane, from the command line
+	settings *Settings       // in use: file, with override applied
+	file     *Settings       // as stored
+	override func(*Settings) // the command line's, for this run
+	prefs    prefsState
+	posts    chan func() // work for run's goroutine, from others
+	cmd      []string    // a program for every new pane, from the command line
 	warned   map[string]bool
 
 	paste       *pendingPaste // a multi-line paste waiting to be confirmed
@@ -56,9 +60,15 @@ const (
 	cmdPaneDown   = "pane-down"
 )
 
+// post runs f on run's goroutine, which owns the app's state.
+func (pj *jumper) post(f func()) {
+	pj.posts <- f
+}
+
 // The keys are PuddleJumper's; moving between panes is Ghostty's.
 var shortcuts = []zp.Shortcut{
 	{ID: cmdNewTab, Key: 't', Mods: zp.ModCtrl | zp.ModShift},
+	{ID: cmdSettings, Key: ',', Mods: zp.ModCtrl},
 	{ID: cmdCloseTab, Key: 'w', Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdNextTab, Key: zp.KeyTab, Mods: zp.ModCtrl},
 	{ID: cmdPrevTab, Key: zp.KeyTab, Mods: zp.ModCtrl | zp.ModShift},
@@ -111,7 +121,7 @@ func dirOf(p *pane) string {
 // directory if it has one, or else the focused pane's.
 func (pj *jumper) newTab(profile string) error {
 	dir := ""
-	if pr := pj.settings.profile(profile); pr.Dir == nil {
+	if pj.settings.resolve(profile).dir == "" {
 		dir = dirOf(pj.focused())
 	}
 	p, err := pj.newPane(profile, dir)
@@ -260,6 +270,12 @@ func (pj *jumper) command(id string) {
 	switch id {
 	case cmdNewTab:
 		err = pj.newTab("")
+	case cmdSettings:
+		if pj.prefs.open {
+			pj.closePrefs()
+		} else {
+			pj.openPrefs()
+		}
 	case cmdCloseTab:
 		pj.closeTab(pj.active)
 	case cmdNextTab:
@@ -295,9 +311,20 @@ func (pj *jumper) run() {
 			pj.focusTo = ""
 		}
 		pj.setTitle()
-		ev, ok := <-pj.win.Events()
-		if !ok {
-			return
+		var ev zp.Event
+		select {
+		case f := <-pj.posts:
+			f()
+			continue
+		case e, ok := <-pj.win.Events():
+			if !ok {
+				pj.saveSettings()
+				return
+			}
+			ev = e
+		}
+		if pj.prefsEvent(ev) {
+			continue
 		}
 		switch e := ev.(type) {
 		case zp.ShortcutPressed:
@@ -306,6 +333,8 @@ func (pj *jumper) run() {
 			switch {
 			case e.ID == "new":
 				pj.command(cmdNewTab)
+			case e.ID == "settings":
+				pj.command(cmdSettings)
 			case e.ID == "new.menu":
 				pj.profileMenu = !pj.profileMenu
 			case strings.HasPrefix(e.ID, "profile."):
@@ -365,6 +394,7 @@ func (pj *jumper) run() {
 				pj.closePane(ti, p)
 			}
 		case zp.CloseRequest:
+			pj.saveSettings()
 			pj.win.Close()
 		}
 	}

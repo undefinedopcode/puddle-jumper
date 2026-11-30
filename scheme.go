@@ -3,6 +3,8 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 
 	zp "github.com/undefinedopcode/zeropoint"
@@ -81,4 +83,41 @@ func lookupScheme(name string, theme *zp.Theme) (zp.ColorScheme, bool) {
 		return zp.ColorScheme{}, false
 	}
 	return *found, true
+}
+
+// schemeNames are the schemes to choose from: the built-in ones, then
+// the files in schemeDirs (Konsole's; Ghostty themes too, which have no
+// extension), each name once.
+func schemeNames() []string {
+	var names []string
+	seen := map[string]bool{"System": true}
+	add := func(n string) {
+		if n != "" && !seen[n] && !strings.HasPrefix(n, "_") { // PuddleJumper's live stand-ins
+			seen[n] = true
+			names = append(names, n)
+		}
+	}
+	for _, cs := range schemes.Builtin() {
+		add(cs.Name)
+	}
+	var files []string
+	for _, dir := range schemeDirs() {
+		ents, _ := os.ReadDir(dir)
+		ghostty := strings.HasSuffix(dir, filepath.Join("ghostty", "themes"))
+		for _, e := range ents {
+			n := e.Name()
+			switch {
+			case e.IsDir():
+			case strings.HasSuffix(n, ".colorscheme"):
+				files = append(files, strings.TrimSuffix(n, ".colorscheme"))
+			case ghostty && !strings.Contains(n, "."):
+				files = append(files, n)
+			}
+		}
+	}
+	slices.SortFunc(files, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
+	for _, n := range files {
+		add(n)
+	}
+	return names
 }

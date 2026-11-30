@@ -42,16 +42,17 @@ func (pj *jumper) view() *zp.El {
 		items = append(items, zp.MenuItem(t, "profile."+p.ID, label, ""))
 	}
 	cards = append(cards, zp.Row(
+		zp.IconButton(t, "settings", zp.IconMenu).Tooltip("Settings (Ctrl+,)"),
 		zp.SplitButton(t, "new", zp.Icon(zp.IconPlus, 14), pj.profileMenu, zp.Menu(t, items...)).
 			Tooltip("New tab (Ctrl+Shift+T); ▾ for a profile"),
-	).Justify(zp.Center))
+	).Justify(zp.Center).Gap(6))
 
 	sidebar := zp.Scroll(zp.Col(cards...).Gap(8).Padding(10)).W(zp.Px(pj.settings.SidebarWidth))
 	main := zp.Row(
 		sidebar,
 		zp.Stack(bodies...).Grow(1).Margin(0, 10, 10, 0),
 	).Grow(1)
-	return zp.Stack(main, pj.pasteBox()).Grow(1)
+	return zp.Stack(main, pj.prefsView(), pj.pasteBox()).Grow(1)
 }
 
 // pasteBox asks before a paste of several lines goes to a terminal.
