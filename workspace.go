@@ -197,14 +197,15 @@ func (pj *jumper) spaceDialog() *zp.El {
 	return zp.Modal(t, "ws.dialog", pj.wsEdit != nil, body)
 }
 
-// closeSpaceBox asks before closing a workspace with tabs.
+// closeSpaceBox asks before closing a workspace with programs running.
 func (pj *jumper) closeSpaceBox() *zp.El {
 	m := zp.Message{Title: "Close workspace?", Buttons: []zp.MessageButton{
 		{ID: "ws.close.cancel", Label: "Cancel", Default: true},
 		{ID: "ws.close.ok", Label: "Close Workspace", Kind: zp.ButtonDanger},
 	}}
 	if w := pj.wsClosing; w != nil {
-		m.Text = fmt.Sprintf("Closing %s ends the programs in its %d tabs.", w.name, len(w.tabs))
+		m.Text = fmt.Sprintf("Programs are still running in workspace “%s”. Closing it will terminate them.", w.name)
+		m.Detail = listOf(pj.wsRunning)
 	}
 	return zp.MessageBox(pj.theme, "ws.close.box", pj.wsClosing != nil, m)
 }
@@ -263,10 +264,10 @@ func (pj *jumper) spaceEvent(ev zp.Event) bool {
 		case id == "ws.close":
 			pj.wsMenu = false
 			if w := pj.space(); len(pj.spaces) > 1 {
-				if len(w.tabs) == 0 {
-					pj.closeSpace(w)
+				if rs := runningIn(w); len(rs) > 0 && pj.settings.ConfirmClose {
+					pj.wsClosing, pj.wsRunning = w, rs
 				} else {
-					pj.wsClosing = w
+					pj.closeSpace(w)
 				}
 			}
 		case id == "ws.close.ok":

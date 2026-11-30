@@ -33,6 +33,8 @@ type jumper struct {
 	zoomed       bool           // the font size was zoomed: -size no longer holds
 	renaming     *renameDraft   // the Rename Tab dialog
 	pal          *palState      // the command palette, while open
+	quitting     []running      // asking before quitting with these running
+	wsRunning    []running      // what's running in wsClosing
 	wsEdit       *wsDraft       // the workspace dialog, while it's open
 	wsClosing    *workspace     // asking before closing this one
 
@@ -434,7 +436,7 @@ func (pj *jumper) run() {
 			}
 			ev = e
 		}
-		if pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
+		if pj.quitEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
 			continue
 		}
 		pj.handle(ev)
@@ -515,8 +517,7 @@ func (pj *jumper) handle(ev zp.Event) {
 	case zp.Resize:
 		pj.winW, pj.winH = e.W, e.H
 	case zp.CloseRequest:
-		pj.saveSettings()
-		pj.win.Close()
+		pj.quit()
 	}
 }
 

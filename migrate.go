@@ -136,6 +136,7 @@ func migrate(s *Settings, path string) error {
 	num("appearance/paneGap", func(f float64) { s.PaneGap = float32(f) })
 	num("appearance/terminalMargin", func(f float64) { s.Padding = float32(f) })
 	flag("input/confirmMultilinePaste", func(b bool) { s.ConfirmPaste = b })
+	flag("scrolling/confirmCloseWithRunningProcesses", func(b bool) { s.ConfirmClose = b })
 	num("scrolling/scrollback", func(f float64) { s.Scrollback = int(f) })
 	num("window/width", func(f float64) { s.Window.Width = float32(f) })
 	num("window/height", func(f float64) { s.Window.Height = float32(f) })

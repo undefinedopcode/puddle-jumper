@@ -64,6 +64,8 @@ colour and a folder its new tabs start in. The switcher above the cards
 lists them (with New, Edit and Close Workspace); one is shown at a time,
 the others' programs still running. A dot marks a tab with output you
 haven't seen, and the switcher shows one while another workspace has.
+Quitting, or closing a workspace, while programs are running in its
+terminals asks first, naming them (Settings → Terminal turns this off).
 Right-click a tab's card to rename it, close it or the others, or move it
 to another workspace (or a new one).
 

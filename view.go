@@ -61,7 +61,7 @@ func (pj *jumper) view() *zp.El {
 		sidebar,
 		zp.Stack(bodies...).Grow(1).Margin(0, sidebarPad, sidebarPad, 0),
 	).Grow(1)
-	return zp.Stack(main, pj.prefsView(), pj.spaceDialog(), pj.closeSpaceBox(), pj.renameDialog(), pj.paletteView(), pj.pasteBox()).Grow(1)
+	return zp.Stack(main, pj.prefsView(), pj.spaceDialog(), pj.closeSpaceBox(), pj.renameDialog(), pj.paletteView(), pj.quitBox(), pj.pasteBox()).Grow(1)
 }
 
 // pasteBox asks before a paste of several lines goes to a terminal.
