@@ -610,6 +610,12 @@ func (pj *jumper) handle(ev zp.Event) {
 			}
 		}
 	case zp.TerminalResized:
+		if tabID, ok := strings.CutSuffix(e.ID, ".probe"); ok {
+			if w, i := pj.tabOf(tabID); w != nil && w.tabs[i].tmux != nil {
+				pj.cell = [2]float32{e.CellW, e.CellH}
+				w.tabs[i].tmux.setCell(e.CellW, e.CellH)
+			}
+		}
 		if _, t, p := pj.paneOf(e.ID); p != nil {
 			p.cols, p.rows = e.Cols, e.Rows
 			pj.cell = [2]float32{e.CellW, e.CellH}

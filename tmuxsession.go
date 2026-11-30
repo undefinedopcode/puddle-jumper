@@ -63,6 +63,8 @@ type tmuxSession struct {
 	detaching     bool
 	owners        map[int]string // a pane's program that reported status (OSC 7501)
 	foresee       *foreseen      // the client sized for a split on its way
+	listing       bool           // adding the windows listed at attach
+	probe         *pane          // a blank terminal, for the cell size
 
 	// Shared with the client's reader goroutine.
 	mu        sync.Mutex
@@ -82,6 +84,7 @@ type tmuxWindow struct {
 	tab    *tab
 	name   string
 	layout tmux.Layout
+	active int // the pane tmux made active before its layout came, or -1
 }
 
 // attachTmux attaches to a session (creating it if it isn't there), its
@@ -215,12 +218,11 @@ func (s *tmuxSession) handle(e tmux.Event) {
 		s.activate(e.Window)
 	case tmux.WindowPaneChanged:
 		w, p := s.windows[e.Window], s.panes[e.Pane]
+		if w != nil && p == nil {
+			w.active = e.Pane // a new pane: its layout comes next
+		}
 		if w != nil && p != nil {
-			if w.tab == s.pj.current() {
-				s.pj.focus(w.tab, p)
-			} else {
-				w.tab.focus = p
-			}
+			s.focusPane(e.Pane)
 		}
 	case tmux.SessionChanged:
 		s.sessionID, s.name = e.Session, e.Name
@@ -266,9 +268,6 @@ func (s *tmuxSession) ready() {
 			s.command("refresh-client -B 'pj-command:%*:#{pane_current_command}'", nil)
 		}
 	})
-	// Sized first, so the windows listed next have the size they'll be
-	// shown at, and their history fits.
-	s.sendClientSize()
 	s.restoreWindows()
 }
 
@@ -277,6 +276,9 @@ func (s *tmuxSession) restoreWindows() {
 		if !ok {
 			return
 		}
+		// The size once, for every window's frames, rather than as each
+		// comes; before the captures, so the history fits.
+		s.listing = true
 		for _, line := range lines {
 			f := strings.SplitN(line, " ", 4)
 			if len(f) < 3 {
@@ -288,7 +290,9 @@ func (s *tmuxSession) restoreWindows() {
 			}
 			s.addWindow(tmux.ParseID(f[0]), f[2], name, f[1] == "1")
 		}
-		s.command("list-panes -s -F '#{pane_id} #{alternate_on} #{cursor_x} #{cursor_y} #{pane_height}'", func(ok bool, lines []string) {
+		s.listing = false
+		s.sendClientSize()
+		s.command("list-panes -s -F '#{pane_id} #{alternate_on} #{cursor_x} #{cursor_y} #{pane_height} #{pane_active}'", func(ok bool, lines []string) {
 			listed := map[int]bool{}
 			if ok {
 				for _, line := range lines {
@@ -302,6 +306,9 @@ func (s *tmuxSession) restoreWindows() {
 					h, _ := strconv.Atoi(f[4])
 					listed[id] = true
 					s.restorePane(id, f[1] == "1", x, y, h)
+					if len(f) > 5 && f[5] == "1" {
+						s.focusPane(id) // each window's active pane, as tmux has it
+					}
 				}
 			}
 			// Anything still held that tmux didn't list will never get
@@ -425,7 +432,7 @@ func (s *tmuxSession) addWindow(id int, layout, name string, active bool) {
 		name = "tmux"
 	}
 	t := &tab{id: s.pj.id("tab"), name: name, tmux: s, window: id}
-	s.windows[id] = &tmuxWindow{tab: t, name: name, layout: l}
+	s.windows[id] = &tmuxWindow{tab: t, name: name, layout: l, active: -1}
 	s.applyLayout(id)
 	s.ws.tabs = append(s.ws.tabs, t)
 	if len(s.ws.tabs) == 1 {
@@ -510,6 +517,9 @@ func (s *tmuxSession) applyLayout(id int) {
 	w.tab.root = s.tree(w.layout, nil)
 	s.resized(&w.layout)
 	w.tab.layout = &w.layout
+	if p := s.panes[w.active]; w.active >= 0 && p != nil {
+		focus, w.active = p, -1 // tmux's choice (a split's new pane)
+	}
 	if focus == nil || w.tab.root.find(focus.id) == nil {
 		focus = w.tab.root.leaves()[0]
 	}
@@ -519,7 +529,27 @@ func (s *tmuxSession) applyLayout(id int) {
 		w.tab.focus = focus
 	}
 	// A new shape may need more room for the panes' frames.
-	s.sendClientSize()
+	if !s.listing {
+		s.sendClientSize()
+	}
+}
+
+// focusPane makes a pane its tab's focus.
+func (s *tmuxSession) focusPane(id int) {
+	p := s.panes[id]
+	if p == nil {
+		return
+	}
+	for _, w := range s.windows {
+		if w.tab.root == nil || w.tab.root.find(p.id) == nil {
+			continue
+		}
+		if w.tab == s.pj.current() {
+			s.pj.focus(w.tab, p)
+		} else {
+			w.tab.focus = p
+		}
+	}
 }
 
 // resized redraws the panes tmux has resized: programs redraw for tmux's
@@ -561,7 +591,7 @@ func (s *tmuxSession) resized(l *tmux.Layout) {
 // moving between them; it's drawn from the layout itself).
 func (s *tmuxSession) tree(l tmux.Layout, parent *pane) *pane {
 	if l.Leaf() {
-		p := s.paneFor(l.Pane)
+		p := s.paneFor(l.Pane, l.Cols, l.Rows)
 		p.parent = parent
 		return p
 	}
@@ -586,7 +616,7 @@ func (s *tmuxSession) tree(l tmux.Layout, parent *pane) *pane {
 }
 
 // paneFor is the pane for a tmux pane, made if it's new.
-func (s *tmuxSession) paneFor(id int) *pane {
+func (s *tmuxSession) paneFor(id, cols, rows int) *pane {
 	if p := s.panes[id]; p != nil {
 		return p
 	}
@@ -595,6 +625,16 @@ func (s *tmuxSession) paneFor(id int) *pane {
 	term, err := ghostty.Start(ghostty.Options{Source: src, NoReplies: true, Scrollback: s.pj.settings.Scrollback})
 	if err != nil {
 		log.Printf("puddle-jumper: tmux pane %%%d: %v", id, err)
+	} else if cols > 0 && rows > 0 {
+		// tmux's size from the start: output come before the pane was
+		// made (a new shell's prompt, over ssh) is fed in at once, and
+		// drawn at another size would reflow wrong (a right-hand prompt
+		// wrapping, the cursor astray).
+		cw, chh := s.cell[0], s.cell[1]
+		if cw <= 0 {
+			cw, chh = 8, 16
+		}
+		term.Resize(cols, rows, cw, chh)
 	}
 	p := &pane{id: s.pj.id("pane"), profile: s.profile, term: term, tmuxPane: id, inTmux: true, scrollback: s.pj.settings.Scrollback}
 	s.panes[id] = p
@@ -694,6 +734,9 @@ func (s *tmuxSession) end(reason string) {
 	s.ended = true
 	for id := range s.windows {
 		s.removeWindow(id)
+	}
+	if s.probe != nil && s.probe.term != nil {
+		s.probe.term.Close()
 	}
 	for i, o := range s.pj.tmux {
 		if o == s {
@@ -848,6 +891,18 @@ func (p *paneSource) Close() error {
 	p.cond.Broadcast()
 	p.mu.Unlock()
 	return nil
+}
+
+// probePane is a pane of nothing, in the session's panes' profile, whose
+// terminal tells the cell size before any pane is drawn.
+func (s *tmuxSession) probePane() *pane {
+	if s.probe == nil {
+		src := &paneSource{s: s, id: -1}
+		src.cond = sync.NewCond(&src.mu)
+		term, _ := ghostty.Start(ghostty.Options{Source: src, NoReplies: true})
+		s.probe = &pane{id: "tmux.probe", profile: s.profile, term: term}
+	}
+	return s.probe
 }
 
 // tmuxSessions lists this computer's tmux sessions, for the menu; nil if
@@ -1016,9 +1071,11 @@ func (pj *jumper) tmuxView(tb *tab) *zp.El {
 	case tb.layout != nil && s.cell[0] > 0:
 		content = lay(tb.layout, natural(tb.layout))
 	case tb.root != nil:
-		// The cell size isn't known until a terminal is drawn: drawn as
-		// splits meanwhile, so they report it.
-		content = pj.paneView(tb, tb.root)
+		// The cell size isn't known until a terminal in the panes' font is
+		// drawn: a blank one meanwhile, so it reports it. (Not the panes:
+		// drawn at a size not tmux's, they'd lose what was restored to
+		// them.)
+		content = pj.terminal(s.probePane()).ID(tb.id + ".probe").Grow(1)
 	default:
 		content = zp.Col()
 	}

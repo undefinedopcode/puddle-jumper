@@ -82,6 +82,10 @@ func TestTmuxSession(t *testing.T) {
 	if r := one.root.ratio; r < 0.45 || r > 0.55 {
 		t.Fatalf("ratio %v", r)
 	}
+	// Focus is tmux's active pane (the split's second).
+	if active := run("display-message", "-p", "-t", "t:one", "#{pane_id}"); tmux.Pane(one.focus.tmuxPane) != active {
+		t.Fatalf("focus %s, tmux's active %s", tmux.Pane(one.focus.tmuxPane), active)
+	}
 
 	// The client is sized from the room shown and the cell, less the
 	// frames of the widest window (two side by side).
@@ -105,8 +109,14 @@ func TestTmuxSession(t *testing.T) {
 	// frames foreseen are the ones the layout then has.
 	win := s.windows[s.windowOf(one)]
 	foreseen := pj.tmuxOverflowSplit(&win.layout, ps[0].tmuxPane, false)
+	pj.focus(one, ps[0]) // the left pane, as clicked
 	pj.split(true)
 	pump(t, pj, "the split", func() bool { return len(one.root.leaves()) == 3 })
+	// Focus follows tmux to the new pane.
+	pump(t, pj, "focus on the new pane", func() bool {
+		return one.focus != nil && tmux.Pane(one.focus.tmuxPane) == run("display-message", "-p", "-t", "t:one", "#{pane_id}") &&
+			one.focus != ps[0]
+	})
 	if got := pj.tmuxOverflow(&win.layout); got != foreseen {
 		t.Fatalf("frames foreseen %v, then %v", foreseen, got)
 	}
