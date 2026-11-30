@@ -26,11 +26,13 @@ type jumper struct {
 	cmd      []string    // a program for every new pane, from the command line
 	warned   map[string]bool
 
-	paste       *pendingPaste // a multi-line paste waiting to be confirmed
-	profileMenu bool          // the New Tab button's menu is open
-	wsMenu      bool          // the workspace switcher's menu is open
-	wsEdit      *wsDraft      // the workspace dialog, while it's open
-	wsClosing   *workspace    // asking before closing this one
+	paste        *pendingPaste  // a multi-line paste waiting to be confirmed
+	profileMenu  bool           // the New Tab button's menu is open
+	wsMenu       bool           // the workspace switcher's menu is open
+	cardMenuOpen *cardMenuState // a tab card's context menu
+	renaming     *renameDraft   // the Rename Tab dialog
+	wsEdit       *wsDraft       // the workspace dialog, while it's open
+	wsClosing    *workspace     // asking before closing this one
 
 	spaces  []*workspace
 	cur     int // the workspace shown
@@ -52,8 +54,9 @@ type pendingPaste struct {
 type tab struct {
 	id     string
 	root   *pane
-	focus  *pane // a leaf
-	unseen bool  // output since it was last shown
+	focus  *pane  // a leaf
+	unseen bool   // output since it was last shown
+	name   string // given with Rename; "": the focused pane's title
 }
 
 const (
@@ -395,7 +398,7 @@ func (pj *jumper) run() {
 			}
 			ev = e
 		}
-		if pj.prefsEvent(ev) || pj.spaceEvent(ev) {
+		if pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
 			continue
 		}
 		pj.handle(ev)

@@ -33,6 +33,7 @@ var workspaceColours = []string{"#57a64a", "#3aa6a0", "#4a8fe0", "#8a63d2", "#d6
 type wsDraft struct {
 	ws                 *workspace // nil: a new one
 	name, root, colour string
+	move               *tab // a new one's first tab, moved there (else a new tab)
 }
 
 func (pj *jumper) newSpace(name, root, colour string) *workspace {
@@ -219,6 +220,11 @@ func (pj *jumper) spaceEvent(ev zp.Event) bool {
 			return false
 		}
 		pj.wsMenu = false
+	case zp.Submit:
+		if pj.wsEdit == nil || (e.ID != "ws.name" && e.ID != "ws.root") {
+			return false
+		}
+		pj.finishSpaceDialog()
 	case zp.TextChanged:
 		d := pj.wsEdit
 		if d == nil {
@@ -343,7 +349,14 @@ func (pj *jumper) finishSpaceDialog() {
 		pj.refocus()
 		return
 	}
-	pj.newSpace(name, root, d.colour)
+	w := pj.newSpace(name, root, d.colour)
+	if d.move != nil {
+		if from, _ := pj.tabOf(d.move.id); from != nil {
+			pj.moveTab(d.move, w)
+			pj.switchTo(len(pj.spaces) - 1)
+			return
+		}
+	}
 	pj.switchTo(len(pj.spaces) - 1)
 	pj.reportErr(pj.newTab(""))
 }

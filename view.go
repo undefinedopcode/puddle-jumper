@@ -61,7 +61,7 @@ func (pj *jumper) view() *zp.El {
 		sidebar,
 		zp.Stack(bodies...).Grow(1).Margin(0, sidebarPad, sidebarPad, 0),
 	).Grow(1)
-	return zp.Stack(main, pj.prefsView(), pj.spaceDialog(), pj.closeSpaceBox(), pj.pasteBox()).Grow(1)
+	return zp.Stack(main, pj.prefsView(), pj.spaceDialog(), pj.closeSpaceBox(), pj.renameDialog(), pj.pasteBox()).Grow(1)
 }
 
 // pasteBox asks before a paste of several lines goes to a terminal.
@@ -154,8 +154,10 @@ func (pj *jumper) terminal(p *pane) *zp.El {
 // pane, and its title.
 func (pj *jumper) card(tb *tab, shown bool) *zp.El {
 	t := pj.theme
-	f := tb.focus
-	title := f.title
+	title := tb.name
+	if title == "" {
+		title = tb.focus.title
+	}
 	if title == "" {
 		title = "shell"
 	}
@@ -171,6 +173,9 @@ func (pj *jumper) card(tb *tab, shown bool) *zp.El {
 	).ID(tb.id+".card").Gap(6).Padding(cardPad).Radius(10).Border(1, zp.Transparent).Cursor(zp.CursorPointer)
 	if shown {
 		card.Bg(t.Surface).Border(1, t.Accent.WithAlpha(0.6))
+	}
+	if m := pj.cardMenuOpen; m != nil && m.tab == tb {
+		card.PopoverAt(true, m.x, m.y, pj.cardMenu(tb))
 	}
 	return card
 }

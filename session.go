@@ -69,7 +69,7 @@ func (pj *jumper) session() sessionFile {
 			n := saveNode(t.root)
 			active := max(0, indexOf(t.root.leaves(), t.focus))
 			n.Active = &active
-			ss.Tabs = append(ss.Tabs, sessionTab{Layout: &n})
+			ss.Tabs = append(ss.Tabs, sessionTab{Title: t.name, Layout: &n})
 		}
 		s.Workspaces = append(s.Workspaces, ss)
 	}
@@ -218,7 +218,7 @@ func (pj *jumper) restoreSession() bool {
 			if root == nil {
 				continue
 			}
-			t := &tab{id: pj.id("tab"), root: root}
+			t := &tab{id: pj.id("tab"), root: root, name: st.Title}
 			ls := root.leaves()
 			t.focus = ls[0]
 			if a := st.Layout.Active; a != nil && *a >= 0 && *a < len(ls) {

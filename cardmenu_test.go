@@ -1,0 +1,68 @@
+package main
+
+import (
+	"path/filepath"
+	"testing"
+
+	zp "github.com/undefinedopcode/zeropoint"
+)
+
+func TestCardMenu(t *testing.T) {
+	d := home(t)
+	t.Setenv("XDG_STATE_HOME", filepath.Join(d, "state"))
+	pj := testJumper(t)
+	a := pj.newSpace("A", "", "")
+	for range 3 {
+		if err := pj.newTab(""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := pj.newSpace("B", "", "")
+	t1, t2, t3 := a.tabs[0], a.tabs[1], a.tabs[2]
+	pj.show(2)
+	open := func(tb *tab) {
+		if !pj.cardEvent(zp.Click{ID: tb.id + ".card", Button: zp.ButtonRight, X: 10, Y: 20}) || pj.cardMenuOpen == nil {
+			t.Fatal("menu not opened")
+		}
+	}
+
+	// Rename, kept in the session.
+	open(t1)
+	pj.cardEvent(zp.Click{ID: "cm.rename"})
+	pj.cardEvent(zp.TextChanged{ID: "rename.text", Text: "  build  "})
+	pj.cardEvent(zp.Submit{ID: "rename.text"})
+	if t1.name != "build" || pj.renaming != nil || pj.session().Workspaces[0].Tabs[0].Title != "build" {
+		t.Fatalf("rename: %q", t1.name)
+	}
+
+	// Move the shown tab to B: A shows the one before it.
+	open(t3)
+	pj.cardEvent(zp.Click{ID: "cm.move." + b.id})
+	if len(a.tabs) != 2 || len(b.tabs) != 1 || b.tabs[0] != t3 || a.active != 1 {
+		t.Fatalf("move: A %d (active %d), B %d", len(a.tabs), a.active, len(b.tabs))
+	}
+
+	// To a new workspace, from the dialog.
+	open(t2)
+	pj.cardEvent(zp.Click{ID: "cm.move.new"})
+	pj.spaceEvent(zp.TextChanged{ID: "ws.name", Text: "C"})
+	pj.spaceEvent(zp.Submit{ID: "ws.name"})
+	c := pj.spaces[len(pj.spaces)-1]
+	if c.name != "C" || len(c.tabs) != 1 || c.tabs[0] != t2 || pj.space() != c || len(a.tabs) != 1 {
+		t.Fatalf("move to new: %q with %d tabs", c.name, len(c.tabs))
+	}
+
+	// Close Other Tabs.
+	pj.switchTo(0)
+	if err := pj.newTab(""); err != nil {
+		t.Fatal(err)
+	}
+	open(t1)
+	pj.cardEvent(zp.Click{ID: "cm.others"})
+	if len(a.tabs) != 1 || a.tabs[0] != t1 {
+		t.Fatalf("close others: %d left", len(a.tabs))
+	}
+	if pj.cardMenuOpen != nil {
+		t.Fatal("menu still open")
+	}
+}
