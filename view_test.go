@@ -55,3 +55,38 @@ func TestSidebarCards(t *testing.T) {
 		t.Fatalf("thumbnail width %v", w)
 	}
 }
+
+func TestTabStrip(t *testing.T) {
+	home(t)
+	pj := testJumper(t)
+	pj.theme = &zp.DarkTheme
+	pj.newSpace("A", "", "")
+	for range 2 {
+		if err := pj.newTab(""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !pj.sidebarShown() {
+		t.Fatal("the sidebar starts hidden")
+	}
+	pj.command(cmdToggleSidebar)
+	if pj.sidebarShown() || pj.settings.TabLayout != "standard" {
+		t.Fatal("not toggled")
+	}
+	pj.view() // builds with the strip
+	pj.winW = 800
+	if w := pj.stripTabW(2); w != stripTabMax {
+		t.Fatalf("two tabs: %v", w)
+	}
+	if w := pj.stripTabW(40); w != stripTabMin {
+		t.Fatalf("forty tabs: %v", w)
+	}
+	pj.handle(zp.Click{ID: "strip.go." + pj.space().tabs[0].id})
+	if pj.current() != pj.space().tabs[0] {
+		t.Fatal("list didn't go to the tab")
+	}
+	pj.command(cmdToggleSidebar)
+	if !pj.sidebarShown() {
+		t.Fatal("not back")
+	}
+}

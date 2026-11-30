@@ -35,6 +35,7 @@ type jumper struct {
 	pal          *palState       // the command palette, while open
 	inboxOpen    bool            // the toolbar's bell menu
 	collapsed    map[string]bool // the sidebar's folded groups, by key
+	stripMenu    bool            // the tab strip's list of every tab
 	ct           *zp.Theme       // the sidebar's and panes': the app scheme's colours (chrome)
 	quitting     []running       // asking before quitting with these running
 	wsRunning    []running       // what's running in wsClosing
@@ -119,6 +120,7 @@ var shortcuts = []zp.Shortcut{
 	{ID: cmdZoomIn, Key: '+', Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdZoomOut, Key: '-', Mods: zp.ModCtrl},
 	{ID: cmdZoomReset, Key: '0', Mods: zp.ModCtrl},
+	{ID: cmdToggleSidebar, Key: 'b', Mods: zp.ModCtrl | zp.ModShift},
 }
 
 func (pj *jumper) id(prefix string) string {
@@ -363,6 +365,8 @@ func (pj *jumper) command(id string) {
 		pj.zoom(-0.5)
 	case cmdZoomReset:
 		pj.zoom(0)
+	case cmdToggleSidebar:
+		pj.toggleSidebar()
 	case cmdSettings:
 		if pj.prefs.open {
 			pj.closePrefs()
@@ -454,6 +458,11 @@ func (pj *jumper) handle(ev zp.Event) {
 		switch {
 		case e.ID == "new", e.ID == "sidebar.new":
 			pj.command(cmdNewTab)
+		case e.ID == "strip.all":
+			pj.stripMenu = !pj.stripMenu
+		case strings.HasPrefix(e.ID, "strip.go."):
+			pj.stripMenu = false
+			pj.goToTab(strings.TrimPrefix(e.ID, "strip.go."))
 		case strings.HasPrefix(e.ID, "group."):
 			if pj.collapsed == nil {
 				pj.collapsed = map[string]bool{}
@@ -495,8 +504,11 @@ func (pj *jumper) handle(ev zp.Event) {
 			t.focus = p
 		}
 	case zp.Dismiss:
-		if e.ID == "new.menu" {
+		switch e.ID {
+		case "new.menu":
 			pj.profileMenu = false
+		case "strip.all":
+			pj.stripMenu = false
 		}
 	case zp.TerminalPaste:
 		pj.paste = &pendingPaste{pane: e.ID, text: e.Text}

@@ -206,6 +206,9 @@ func (pj *jumper) appearancePage() *zp.El {
 			}, s.CursorBlink)),
 		),
 		pj.section("Sidebar",
+			pj.field("Tabs", "", zp.Select(t, "set.tablayout", []zp.Option{
+				{Value: "thumbnails", Label: "In the sidebar"}, {Value: "standard", Label: "Along the top"},
+			}, s.TabLayout).W(zp.Px(170))),
 			pj.field("Compact cards", "A small thumbnail, the details beside it.", zp.Switch(t, "set.compact", "", s.Compact)),
 			pj.field("Group cards by", "Headers show when there's more than one group.", zp.Select(t, "set.groupby", groupBys, s.GroupBy).W(zp.Px(170))),
 			pj.field("Width", "", zp.NumberInput(t, "set.sidebarw", float64(s.SidebarWidth), 140, 600, 10).Suffix("px")),
@@ -348,6 +351,8 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			pj.change(func(s *Settings) { s.Scheme = e.Value })
 		case "set.blink":
 			pj.change(func(s *Settings) { s.CursorBlink = e.Value })
+		case "set.tablayout":
+			pj.change(func(s *Settings) { s.TabLayout = e.Value })
 		case "set.groupby":
 			pj.change(func(s *Settings) { s.GroupBy = e.Value })
 		case "set.p.scheme":

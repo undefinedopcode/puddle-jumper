@@ -35,6 +35,7 @@ type Settings struct {
 	TrimPaste    bool `json:"trimPaste"`
 
 	SidebarWidth float32 `json:"sidebarWidth"`
+	TabLayout    string  `json:"tabLayout"`      // thumbnails (the sidebar) or standard (a strip)
 	Compact      bool    `json:"sidebarCompact"` // small thumbnails, details beside them
 	GroupBy      string  `json:"sidebarGroupBy"` // "", session, host or kind
 	Window       struct {
@@ -95,6 +96,9 @@ func (s *Settings) fix() {
 		s.Scrollback = d.Scrollback
 	}
 	s.SidebarWidth = max(140, min(s.SidebarWidth, 600))
+	if s.TabLayout != "standard" {
+		s.TabLayout = "thumbnails"
+	}
 	switch s.GroupBy {
 	case "", "session", "host", "kind":
 	default:

@@ -53,11 +53,20 @@ func (pj *jumper) view() *zp.El {
 		zp.Scroll(zp.Col(pj.sidebarCards()...).Gap(pj.cardGap()).Padding(4, sidebarPad, sidebarPad, sidebarPad)).Grow(1),
 		zp.Col(newTab).Padding(0, sidebarPad, sidebarPad, sidebarPad),
 	).W(zp.Px(pj.settings.SidebarWidth)).Shrink(0)
-	main := zp.Col(
-		zp.Row(
+	var body *zp.El
+	if pj.sidebarShown() {
+		body = zp.Row(
 			sidebar,
 			zp.Stack(bodies...).Grow(1).Margin(0, sidebarPad, 0, 0),
-		).Grow(1).MinH(zp.Px(0)),
+		)
+	} else {
+		body = zp.Col(
+			pj.tabStrip(),
+			zp.Stack(bodies...).Grow(1).Margin(0, sidebarPad, 0, sidebarPad),
+		)
+	}
+	main := zp.Col(
+		body.Grow(1).MinH(zp.Px(0)),
 		pj.statusBar(ct),
 	).Grow(1).Bg(ct.Window).Fg(ct.Text)
 	root := zp.Stack(main, pj.prefsView(), pj.spaceDialog(), pj.closeSpaceBox(), pj.renameDialog(), pj.paletteView(), pj.quitBox(), pj.pasteBox()).Grow(1)

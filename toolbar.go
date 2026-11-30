@@ -51,6 +51,10 @@ func (pj *jumper) toolbar(t *zp.Theme) *zp.El {
 		Transition(t.Transition).Hover(func(s *zp.Style) { s.Background, s.Foreground = t.Hover, t.Text }).
 		Tooltip("Reset zoom (" + keysOf(cmdZoomReset) + ")")
 
+	sidebar := button("sidebar", iconSidebar, "Thumbnail sidebar", cmdToggleSidebar)
+	if pj.sidebarShown() {
+		sidebar.Bg(t.Pressed).Fg(t.Text) // checked
+	}
 	return zp.Row(
 		zp.SplitButton(t, "new", zp.Icon(iconNew, 16), pj.profileMenu, zp.Menu(pj.theme, profiles...)).
 			Tooltip("New tab ("+keysOf(cmdNewTab)+"); ▾ for a profile"),
@@ -65,6 +69,8 @@ func (pj *jumper) toolbar(t *zp.Theme) *zp.El {
 		button("zoom-out", iconZoomOut, "Zoom out", cmdZoomOut),
 		size,
 		button("zoom-in", iconZoomIn, "Zoom in", cmdZoomIn),
+		sep(),
+		sidebar,
 		zp.Spacer(),
 		pj.inboxButton(t),
 		button("settings", iconSettings, "Settings", cmdSettings),
@@ -84,7 +90,7 @@ func (pj *jumper) toolbarEvent(ev zp.Event) bool {
 		cmd, ok := map[string]string{
 			"tb.close-tab": cmdCloseTab, "tb.split-right": cmdSplitRight, "tb.split-down": cmdSplitDown,
 			"tb.zoom-out": cmdZoomOut, "tb.zoom-in": cmdZoomIn, "tb.zoom-reset": cmdZoomReset,
-			"tb.settings": cmdSettings,
+			"tb.settings": cmdSettings, "tb.sidebar": cmdToggleSidebar,
 		}[e.ID]
 		switch {
 		case ok:
