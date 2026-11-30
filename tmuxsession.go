@@ -62,12 +62,20 @@ type tmuxSession struct {
 	ended         bool
 	detaching     bool
 	owners        map[int]string // a pane's program that reported status (OSC 7501)
+	foresee       *foreseen      // the client sized for a split on its way
 
 	// Shared with the client's reader goroutine.
 	mu        sync.Mutex
 	sources   map[int]*paneSource
 	early     map[int][]byte
 	restoring map[int]bool
+}
+
+// foreseen is a window's frames once a split on its way is made.
+type foreseen struct {
+	window int
+	panes  int // the window's, before
+	over   [2]float32
 }
 
 type tmuxWindow struct {
@@ -495,6 +503,9 @@ func (s *tmuxSession) applyLayout(id int) {
 			}
 		}
 	}
+	if f := s.foresee; f != nil && f.window == id && len(w.layout.Panes()) != f.panes {
+		s.foresee = nil // the split's come
+	}
 	focus := w.tab.focus
 	w.tab.root = s.tree(w.layout, nil)
 	s.resized(&w.layout)
@@ -654,8 +665,11 @@ func (s *tmuxSession) sendClientSize() {
 		return
 	}
 	var over [2]float32
-	for _, w := range s.windows {
+	for id, w := range s.windows {
 		o := s.pj.tmuxOverflow(&w.layout)
+		if f := s.foresee; f != nil && f.window == id {
+			o = f.over // a split on its way
+		}
 		over = [2]float32{max(over[0], o[0]), max(over[1], o[1])}
 	}
 	if len(s.windows) == 0 {
@@ -704,11 +718,29 @@ func (s *tmuxSession) newWindow() {
 }
 
 func (s *tmuxSession) split(p *pane, across bool) {
+	// The client sized for the new pane's frame first, so the pane starts
+	// at its size: resized just after it starts, a shell redraws its
+	// prompt, leaving copies behind.
+	// Until the split's layout comes: tmux reports the window's layout
+	// again, as resized, before it (after the command's reply).
+	for id, w := range s.windows {
+		if w.tab.root != nil && w.tab.root.find(p.id) != nil {
+			s.foresee = &foreseen{window: id, panes: len(w.layout.Panes()),
+				over: s.pj.tmuxOverflowSplit(&w.layout, p.tmuxPane, across)}
+			s.sendClientSize()
+		}
+	}
 	dir := "-v"
 	if across {
 		dir = "-h"
 	}
-	s.command("split-window "+dir+" -t "+tmux.Pane(p.tmuxPane)+" -c '#{pane_current_path}'", nil)
+	f := s.foresee
+	s.command("split-window "+dir+" -t "+tmux.Pane(p.tmuxPane)+" -c '#{pane_current_path}'", func(ok bool, _ []string) {
+		if !ok && s.foresee == f { // no split coming
+			s.foresee = nil
+			s.sendClientSize()
+		}
+	})
 }
 
 func (s *tmuxSession) killPane(p *pane) { s.command("kill-pane -t "+tmux.Pane(p.tmuxPane), nil) }
@@ -870,27 +902,109 @@ func (pj *jumper) tmuxOverflow(l *tmux.Layout) [2]float32 {
 	return o
 }
 
+// tmuxOverflowSplit is tmuxOverflow once pane is split, across (side by
+// side) or not.
+func (pj *jumper) tmuxOverflowSplit(l *tmux.Layout, pane int, across bool) [2]float32 {
+	if l.Leaf() {
+		c := pj.tmuxChrome()
+		switch {
+		case l.Pane != pane:
+			return c
+		case across:
+			return [2]float32{2 * c[0], c[1]}
+		default:
+			return [2]float32{c[0], 2 * c[1]}
+		}
+	}
+	var o [2]float32
+	for i := range l.Kids {
+		k := pj.tmuxOverflowSplit(&l.Kids[i], pane, across)
+		if l.Across {
+			o = [2]float32{o[0] + k[0], max(o[1], k[1])}
+		} else {
+			o = [2]float32{max(o[0], k[0]), o[1] + k[1]}
+		}
+	}
+	return o
+}
+
 // tmuxView draws a tmux tab's layout: each pane exactly its cells and
 // frame, a cell between them, in the room the area reports.
 func (pj *jumper) tmuxView(tb *tab) *zp.El {
 	s := tb.tmux
-	var lay func(l *tmux.Layout) *zp.El
-	lay = func(l *tmux.Layout) *zp.El {
+	ch := pj.tmuxChrome()
+	// A part's size: its cells, its panes' frames and the dividers.
+	var natural func(l *tmux.Layout) [2]float32
+	natural = func(l *tmux.Layout) [2]float32 {
+		if l.Leaf() {
+			return [2]float32{float32(l.Cols)*s.cell[0] + ch[0], float32(l.Rows)*s.cell[1] + ch[1]}
+		}
+		var n [2]float32
+		for i := range l.Kids {
+			k := natural(&l.Kids[i])
+			if l.Across {
+				n = [2]float32{n[0] + k[0], max(n[1], k[1])}
+			} else {
+				n = [2]float32{max(n[0], k[0]), n[1] + k[1]}
+			}
+		}
+		if l.Across {
+			n[0] += float32(len(l.Kids)-1) * s.cell[0]
+		} else {
+			n[1] += float32(len(l.Kids)-1) * s.cell[1]
+		}
+		return n
+	}
+	// Each part drawn at size: a part beside a taller one (more frames
+	// down it) stretches to match, the room going below its terminal's
+	// cells, which stay tmux's; likewise across. The last part of a row or
+	// stack takes what's left along it. tmux's separators are a cell: the
+	// dividers are drawn the pane gap, as local panes' are, the rest of the
+	// cell going to the part before.
+	gap := [2]float32{min(pj.settings.PaneGap, s.cell[0]), min(pj.settings.PaneGap, s.cell[1])}
+	var lay func(l *tmux.Layout, size [2]float32) *zp.El
+	lay = func(l *tmux.Layout, size [2]float32) *zp.El {
 		if l.Leaf() {
 			p := s.panes[l.Pane]
 			if p == nil {
 				return zp.Col()
 			}
-			ch := pj.tmuxChrome()
-			return pj.paneView(tb, p).Grow(0).Shrink(0).
-				W(zp.Px(float32(l.Cols)*s.cell[0] + ch[0])).H(zp.Px(float32(l.Rows)*s.cell[1] + ch[1]))
+			n := natural(l)
+			p.tmuxExtra = [2]float32{max(0, size[0]-n[0]), max(0, size[1]-n[1])}
+			return pj.paneView(tb, p).Grow(0).Shrink(0).W(zp.Px(size[0])).H(zp.Px(size[1]))
 		}
 		var kids []*zp.El
+		left := size
+		if l.Across {
+			left[0] -= natural(l)[0]
+		} else {
+			left[1] -= natural(l)[1]
+		}
 		for i := range l.Kids {
 			if i > 0 {
-				kids = append(kids, pj.tmuxDivider(tb, &l.Kids[i-1], l.Across))
+				kids = append(kids, pj.tmuxDivider(tb, &l.Kids[i-1], l.Across, gap))
 			}
-			kids = append(kids, lay(&l.Kids[i]))
+			k := natural(&l.Kids[i])
+			if l.Across {
+				k[1] = size[1]
+			} else {
+				k[0] = size[0]
+			}
+			if i < len(l.Kids)-1 {
+				if l.Across {
+					k[0] += s.cell[0] - gap[0]
+				} else {
+					k[1] += s.cell[1] - gap[1]
+				}
+			}
+			if i == len(l.Kids)-1 {
+				if l.Across {
+					k[0] += max(0, left[0])
+				} else {
+					k[1] += max(0, left[1])
+				}
+			}
+			kids = append(kids, lay(&l.Kids[i], k))
 		}
 		if l.Across {
 			return zp.Row(kids...).Align(zp.Start).Shrink(0)
@@ -900,7 +1014,7 @@ func (pj *jumper) tmuxView(tb *tab) *zp.El {
 	var content *zp.El
 	switch {
 	case tb.layout != nil && s.cell[0] > 0:
-		content = lay(tb.layout)
+		content = lay(tb.layout, natural(tb.layout))
 	case tb.root != nil:
 		// The cell size isn't known until a terminal is drawn: drawn as
 		// splits meanwhile, so they report it.
@@ -913,15 +1027,15 @@ func (pj *jumper) tmuxView(tb *tab) *zp.El {
 
 // tmuxDivider is the cell between two of a layout's parts: dragged, it
 // resizes the part before it.
-func (pj *jumper) tmuxDivider(tb *tab, before *tmux.Layout, across bool) *zp.El {
-	s, ct := tb.tmux, pj.ct
+func (pj *jumper) tmuxDivider(tb *tab, before *tmux.Layout, across bool, gap [2]float32) *zp.El {
+	ct := pj.ct
 	id := fmt.Sprintf("%s.tdiv.%d", tb.id, edgePane(before, across))
 	d := zp.Col().ID(id).Draggable().Self(zp.Stretch).Shrink(0).Radius(2).
 		Transition(ct.Transition / 2).Hover(func(st *zp.Style) { st.Background = ct.Border })
 	if across {
-		return d.W(zp.Px(s.cell[0])).Cursor(zp.CursorResizeCol)
+		return d.W(zp.Px(gap[0])).Cursor(zp.CursorResizeCol)
 	}
-	return d.H(zp.Px(s.cell[1])).Cursor(zp.CursorResizeRow)
+	return d.H(zp.Px(gap[1])).Cursor(zp.CursorResizeRow)
 }
 
 // edgePane is a pane as wide (across) or as tall as a layout's part, next

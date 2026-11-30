@@ -229,9 +229,16 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 			border = t.Border.Mix(t.Text, 0.45)
 		}
 	}
+	term := pj.terminal(p)
+	if x := p.tmuxExtra; x != [2]float32{} {
+		// Stretched to its neighbours: the room is margin, the cells
+		// tmux's.
+		pad := pj.settings.Padding
+		term.Padding(pad*0.75, pad+2+x[0], pad*0.75+x[1], pad+2)
+	}
 	pane := zp.Col(
 		strip,
-		pj.terminal(p),
+		term,
 	).Class("pane").Grow(1).Padding(0, 4, 4, 4).
 		Bg(t.Surface).Radius(10).Border(1, border)
 	if focused {

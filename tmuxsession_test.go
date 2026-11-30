@@ -101,8 +101,29 @@ func TestTmuxSession(t *testing.T) {
 	pump(t, pj, "the echo", got(ps[0], "hello-tmux"))
 
 	// Splitting asks tmux; the pane comes from its layout.
+	// The client is sized for the new pane's frame before it's made: the
+	// frames foreseen are the ones the layout then has.
+	win := s.windows[s.windowOf(one)]
+	foreseen := pj.tmuxOverflowSplit(&win.layout, ps[0].tmuxPane, false)
 	pj.split(true)
 	pump(t, pj, "the split", func() bool { return len(one.root.leaves()) == 3 })
+	if got := pj.tmuxOverflow(&win.layout); got != foreseen {
+		t.Fatalf("frames foreseen %v, then %v", foreseen, got)
+	}
+	// The right pane, beside two frames down, is stretched to match; its
+	// cells stay tmux's.
+	pj.theme = &zp.DarkTheme
+	pj.ct = pj.chrome()
+	pj.tmuxView(one)
+	if x := ps[1].tmuxExtra; x[0] != 0 || x[1] < pj.tmuxChrome()[1]-s.cell[1]-1 {
+		t.Fatalf("right pane's extra %v", x)
+	}
+	// The dividers are the pane gap, as local panes': the rest of tmux's
+	// separator cell goes to the pane before, inside its frame.
+	g := pj.settings.PaneGap
+	if x := ps[0].tmuxExtra; x != [2]float32{s.cell[0] - min(g, s.cell[0]), s.cell[1] - min(g, s.cell[1])} {
+		t.Fatalf("top left pane's extra %v, gap %v", x, g)
+	}
 
 	// Dragging the divider right of the left column five cells' worth
 	// widens it by five, once the drag ends.
