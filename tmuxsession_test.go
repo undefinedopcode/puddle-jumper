@@ -1,0 +1,161 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+
+	zp "github.com/undefinedopcode/zeropoint"
+
+	"github.com/undefinedopcode/puddle-jumper/tmux"
+)
+
+// tmuxServer starts a tmux server of the test's own (its own socket, no
+// config), with a session "t" of two windows, the first split; the app
+// is pointed at it.
+func tmuxServer(t *testing.T) func(args ...string) string {
+	t.Helper()
+	if _, err := exec.LookPath("tmux"); err != nil {
+		t.Skip("no tmux")
+	}
+	sock := fmt.Sprintf("pjapp%d", os.Getpid())
+	base := []string{"tmux", "-L", sock, "-f", "/dev/null"}
+	run := func(args ...string) string {
+		out, err := exec.Command(base[0], append(base[1:], args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("tmux %v: %v: %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	t.Setenv("PUDDLEJUMPER_TMUX", strings.Join(base, " "))
+	run("new-session", "-d", "-s", "t", "-n", "one", "-x", "80", "-y", "24", "sh")
+	t.Cleanup(func() { exec.Command(base[0], append(base[1:], "kill-server")...).Run() })
+	run("split-window", "-h", "-t", "t:one", "sh")
+	run("new-window", "-t", "t:", "-n", "two", "sh")
+	run("select-window", "-t", "t:one")
+	return run
+}
+
+// pump runs what the tmux client posts until ok, or fails.
+func pump(t *testing.T, pj *jumper, what string, ok func() bool) {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
+	for !ok() {
+		select {
+		case f := <-pj.posts:
+			f()
+		case <-time.After(20 * time.Millisecond): // tmux changed without a word
+		case <-deadline:
+			t.Fatalf("timed out waiting for %s", what)
+		}
+	}
+}
+
+func TestTmuxSession(t *testing.T) {
+	run := tmuxServer(t)
+	pj := testJumper(t)
+	pj.posts = make(chan func(), 256)
+	w := &workspace{id: "w", name: "W"}
+	pj.spaces = []*workspace{w}
+	if err := pj.attachTmux("", "t"); err != nil {
+		t.Fatal(err)
+	}
+	s := pj.tmux[0]
+	t.Cleanup(func() { s.ctl.Detach() })
+
+	// Each window a tab, tmux's current one shown; the split's panes.
+	pump(t, pj, "the windows", func() bool { return len(w.tabs) == 2 && !s.attaching })
+	one := w.tabs[0]
+	if one.name != "one" || w.tabs[1].name != "two" || w.active != 0 {
+		t.Fatalf("tabs %q %q, active %d", one.name, w.tabs[1].name, w.active)
+	}
+	ps := one.root.leaves()
+	if len(ps) != 2 || one.root.vertical || !ps[0].inTmux {
+		t.Fatalf("panes %d, vertical %v", len(ps), one.root.vertical)
+	}
+	if r := one.root.ratio; r < 0.45 || r > 0.55 {
+		t.Fatalf("ratio %v", r)
+	}
+
+	// The client is sized from the room shown and the cell, less the
+	// frames of the widest window (two side by side).
+	s.setCell(10, 20)
+	s.setArea(1000, 600)
+	over := pj.tmuxOverflow(&s.windows[s.windowOf(one)].layout)
+	want := fmt.Sprintf("%dx%d", int((1000-over[0])/10), int((600-over[1])/20))
+	pump(t, pj, "the client size "+want, func() bool {
+		return run("display-message", "-p", "-t", "t", "#{window_width}x#{window_height}") == want
+	})
+
+	// Typing goes in with send-keys; output comes back to the pane.
+	got := func(p *pane, text string) func() bool {
+		return func() bool { return strings.Contains(paneText(p), text) }
+	}
+	s.sendInput(ps[0].tmuxPane, []byte("echo hel''lo-tmux\r"))
+	pump(t, pj, "the echo", got(ps[0], "hello-tmux"))
+
+	// Splitting asks tmux; the pane comes from its layout.
+	pj.split(true)
+	pump(t, pj, "the split", func() bool { return len(one.root.leaves()) == 3 })
+
+	// Another client's new window is a new tab; renamed, the tab follows.
+	run("new-window", "-d", "-t", "t:", "-n", "three", "sh")
+	pump(t, pj, "the new window", func() bool { return len(w.tabs) == 3 })
+	run("rename-window", "-t", "t:three", "renamed")
+	pump(t, pj, "the rename", func() bool { return w.tabs[2].name == "renamed" })
+
+	// Showing a tab selects its window; tmux selecting one shows its tab.
+	pj.show(1)
+	pump(t, pj, "select-window", func() bool { return run("display-message", "-p", "-t", "t", "#{window_name}") == "two" })
+	run("select-window", "-t", "t:renamed")
+	pump(t, pj, "the tab shown", func() bool { return w.active == 2 })
+
+	// Closing a tab kills its window.
+	pj.closeTab(w.tabs[2])
+	pump(t, pj, "the window gone", func() bool { return len(w.tabs) == 2 })
+
+	// Saved as the attachment, not as tabs.
+	ss := pj.session().Workspaces[0]
+	if len(ss.Tabs) != 0 || len(ss.Tmux) != 1 || ss.Tmux[0].name() != "t" {
+		t.Fatalf("saved %+v", ss)
+	}
+
+	// The last window asks first; detaching leaves it running.
+	pj.closeTab(w.tabs[0])
+	pj.closeTab(w.tabs[0])
+	pump(t, pj, "killing the second last", func() bool { return len(w.tabs) == 1 })
+	pj.closeTab(w.tabs[0])
+	if pj.tmuxClosing == nil {
+		t.Fatal("closing the last window didn't ask")
+	}
+	pj.tmuxCloseEvent(clickOn("tmuxclose.detach"))
+	pump(t, pj, "the detach", func() bool { return len(w.tabs) == 0 && len(pj.tmux) == 0 })
+	if n := run("list-windows", "-t", "t", "-F", "x"); n != "x" {
+		t.Fatalf("windows left %q", n)
+	}
+}
+
+func TestTmuxOverflow(t *testing.T) {
+	pj := testJumper(t)
+	l, err := tmux.ParseLayout("b25d,80x24,0,0{40x24,0,0,1,39x24,41,0[39x12,41,0,2,39x11,41,13,3]}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := pj.tmuxChrome()
+	o := pj.tmuxOverflow(&l)
+	if o[0] != 2*c[0] || o[1] != 2*c[1] {
+		t.Fatalf("overflow %v, chrome %v", o, c)
+	}
+}
+
+func paneText(p *pane) string {
+	if p.term == nil {
+		return ""
+	}
+	return p.term.Text()
+}
+
+func clickOn(id string) zp.Click { return zp.Click{ID: id} }

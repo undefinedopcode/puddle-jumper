@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	zp "github.com/undefinedopcode/zeropoint"
+
+	"github.com/undefinedopcode/puddle-jumper/tmux"
 )
 
 // A tab card's context menu, as PuddleJumper's: Rename…, Close Tab,
@@ -160,7 +162,19 @@ func (pj *jumper) cardEvent(ev zp.Event) bool {
 
 func (pj *jumper) finishRename() {
 	if d := pj.renaming; d != nil {
-		d.tab.name = strings.TrimSpace(d.text)
+		name := strings.TrimSpace(d.text)
+		if s := d.tab.tmux; s != nil {
+			// tmux names it; empty: as tmux would (after the program).
+			if name == "" {
+				if w := s.windowOf(d.tab); w >= 0 {
+					s.command("set-option -w -t "+tmux.Window(w)+" automatic-rename on", nil)
+				}
+			} else {
+				s.renameWindow(d.tab, name)
+			}
+		} else {
+			d.tab.name = name
+		}
 	}
 	pj.renaming = nil
 	pj.refocus()

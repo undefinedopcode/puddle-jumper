@@ -9,6 +9,8 @@ import (
 
 	zp "github.com/undefinedopcode/zeropoint"
 	"github.com/undefinedopcode/zeropoint/ghostty"
+
+	"github.com/undefinedopcode/puddle-jumper/tmux"
 )
 
 // jumper is the app: its window, workspaces and tabs. It runs on its own
@@ -39,6 +41,11 @@ type jumper struct {
 	winFocused   bool                 // the window has the keyboard
 	notesWatched bool                 // listening for clicks on notifications
 	menuRuns     map[string]func()    // what the global menu's items run (menubar.go)
+	tmux         []*tmuxSession       // attached (tmuxsession.go)
+	tmuxClosing  *tab                 // asking before closing a session's last window
+	tmuxList     []string             // this computer's tmux sessions, for the menu
+	tmuxEdit     *tmuxDraft           // the New Session / Connect to Host dialog
+	cell         [2]float32           // a terminal cell, as last reported
 	schemeEdit   *schemeDraft         // the scheme editor, open
 	stripMenu    bool                 // the tab strip's list of every tab
 	ct           *zp.Theme            // the sidebar's and panes': the app scheme's colours (chrome)
@@ -71,6 +78,11 @@ type tab struct {
 	unseen bool     // output since it was last shown
 	name   string   // given with Rename; "": the focused pane's title
 	notes  tabNotes // notifications and moving to the front (programs.go)
+
+	// A tmux window's (tmuxsession.go).
+	tmux   *tmuxSession
+	window int
+	layout *tmux.Layout
 }
 
 const (
@@ -233,6 +245,9 @@ func (pj *jumper) show(i int) {
 	t := w.tabs[i]
 	t.unseen = false
 	pj.focus(t, t.focus)
+	if t.tmux != nil {
+		t.tmux.selectWindow(t) // another client sees the same
+	}
 }
 
 func (pj *jumper) focus(t *tab, p *pane) {
@@ -250,6 +265,10 @@ func (pj *jumper) split(vertical bool) error {
 		return nil
 	}
 	old := t.focus
+	if t.tmux != nil {
+		t.tmux.split(old, !vertical)
+		return nil
+	}
 	p, err := pj.newPane(old.profile, dirOf(old)) // the new pane is like its neighbour
 	if err != nil {
 		return err
@@ -265,6 +284,14 @@ func (pj *jumper) split(vertical bool) error {
 // closePane closes a pane of tab t; its sibling takes the split's place.
 // The tab closes with its last pane.
 func (pj *jumper) closePane(t *tab, p *pane) {
+	if t.tmux != nil {
+		if len(t.root.leaves()) == 1 {
+			pj.closeTab(t)
+		} else {
+			t.tmux.killPane(p) // its going comes back as a layout
+		}
+		return
+	}
 	p.term.Close()
 	s := p.parent
 	if s == nil {
@@ -296,6 +323,10 @@ func (pj *jumper) closePane(t *tab, p *pane) {
 func (pj *jumper) closeTab(t *tab) {
 	w, i := pj.tabOf(t.id)
 	if w == nil {
+		return
+	}
+	if t.tmux != nil {
+		pj.closeTmuxTab(t)
 		return
 	}
 	pj.withdraw(t)
@@ -363,6 +394,10 @@ func (pj *jumper) command(id string) {
 	var err error
 	switch id {
 	case cmdNewTab:
+		if t := pj.current(); t != nil && t.tmux != nil {
+			t.tmux.newWindow() // a tmux window, as PuddleJumper does
+			break
+		}
 		err = pj.newTab("")
 	case cmdPalette:
 		if pj.pal != nil {
@@ -435,6 +470,7 @@ func (pj *jumper) reportErr(err error) {
 
 func (pj *jumper) run() {
 	pj.win.SetShortcuts(shortcuts)
+	pj.watchTmuxSessions()
 	for {
 		pj.watchPrograms()
 		pj.win.Show(pj.view())
@@ -457,7 +493,7 @@ func (pj *jumper) run() {
 			}
 			ev = e
 		}
-		if pj.menuEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
+		if pj.menuEvent(ev) || pj.tmuxCloseEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
 			continue
 		}
 		pj.handle(ev)
@@ -515,7 +551,16 @@ func (pj *jumper) handle(ev zp.Event) {
 		}
 	case zp.FocusMoved:
 		if _, t, p := pj.paneOf(e.ID); p != nil && p.leaf() && t == pj.current() {
+			if t.tmux != nil && t.focus != p {
+				t.tmux.selectPane(p)
+			}
 			t.focus = p
+		}
+	case zp.Sized:
+		if w, i := pj.tabOf(e.ID); w != nil && strings.HasSuffix(e.ID, ".area") {
+			if t := w.tabs[i]; t.tmux != nil {
+				t.tmux.setArea(e.W, e.H)
+			}
 		}
 	case zp.Dismiss:
 		switch e.ID {
@@ -545,8 +590,11 @@ func (pj *jumper) handle(ev zp.Event) {
 	case zp.TerminalSilence: // output stopped: a build finished
 		pj.unseen(e.ID)
 	case zp.TerminalStatus:
-		if _, _, p := pj.paneOf(e.ID); p != nil {
+		if _, t, p := pj.paneOf(e.ID); p != nil {
 			p.setStatus(e)
+			if t.tmux != nil {
+				t.tmux.statusReported(p)
+			}
 		}
 	case zp.TerminalReset: // a reset program's records go
 		if _, _, p := pj.paneOf(e.ID); p != nil {
@@ -561,8 +609,12 @@ func (pj *jumper) handle(ev zp.Event) {
 			}
 		}
 	case zp.TerminalResized:
-		if _, _, p := pj.paneOf(e.ID); p != nil {
+		if _, t, p := pj.paneOf(e.ID); p != nil {
 			p.cols, p.rows = e.Cols, e.Rows
+			pj.cell = [2]float32{e.CellW, e.CellH}
+			if t.tmux != nil {
+				t.tmux.setCell(e.CellW, e.CellH)
+			}
 		}
 	case zp.TerminalTyped:
 		if _, _, p := pj.paneOf(e.ID); p != nil {
@@ -574,7 +626,7 @@ func (pj *jumper) handle(ev zp.Event) {
 			pj.win.RequestAttention()
 		}
 	case zp.TerminalExited:
-		if _, t, p := pj.paneOf(e.ID); p != nil {
+		if _, t, p := pj.paneOf(e.ID); p != nil && t.tmux == nil { // tmux says when its panes go
 			pj.closePane(t, p)
 		}
 	case zp.Resize:

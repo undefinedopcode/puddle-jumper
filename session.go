@@ -9,6 +9,8 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 )
 
 // The session: the workspaces, tabs and split layouts open, saved as they
@@ -30,6 +32,45 @@ type sessionSpace struct {
 	Root       string       `json:"root"`
 	CurrentTab int          `json:"currentTab"`
 	Tabs       []sessionTab `json:"tabs"`
+	// tmux sessions attached in it, reattached if they're still running
+	// (PuddleJumper's: label and command; Host and Session ours).
+	Tmux []sessionTmux `json:"tmux,omitempty"`
+}
+
+type sessionTmux struct {
+	Label   string   `json:"label"`
+	Command []string `json:"command"`
+	Host    string   `json:"host,omitempty"`
+	Session string   `json:"session,omitempty"`
+}
+
+// runningTmux reports whether a tmux session by a name is running here;
+// tmux is asked the first time it's needed.
+func runningTmux() func(name string) bool {
+	var names []string
+	asked := false
+	return func(name string) bool {
+		if name == "" {
+			return false
+		}
+		if !asked {
+			names, asked = tmuxSessions(), true
+		}
+		return slices.Contains(names, name)
+	}
+}
+
+// name is the tmux session's name: as saved, or the command's -s.
+func (st sessionTmux) name() string {
+	if st.Session != "" {
+		return st.Session
+	}
+	for i, a := range st.Command {
+		if a == "-s" && i+1 < len(st.Command) {
+			return strings.Trim(st.Command[i+1], "'")
+		}
+	}
+	return ""
 }
 
 type sessionTab struct {
@@ -65,7 +106,18 @@ func (pj *jumper) session() sessionFile {
 	s := sessionFile{Version: 1, Current: pj.cur}
 	for _, w := range pj.spaces {
 		ss := sessionSpace{ID: w.id, Name: w.name, Colour: w.colour, Root: w.root, CurrentTab: w.active, Tabs: []sessionTab{}}
-		for _, t := range w.tabs {
+		for _, t := range pj.tmux {
+			if t.ws == w && !t.ended {
+				ss.Tmux = append(ss.Tmux, sessionTmux{Label: t.label, Command: t.argv, Host: t.host, Session: t.name})
+			}
+		}
+		for i, t := range w.tabs {
+			if t.tmux != nil { // tmux has it; the attachment is saved
+				if i < w.active {
+					ss.CurrentTab--
+				}
+				continue
+			}
 			n := saveNode(t.root)
 			active := max(0, indexOf(t.root.leaves(), t.focus))
 			n.Active = &active
@@ -160,11 +212,13 @@ func readSession() (*sessionFile, string, error) {
 	}
 	if from != "" {
 		// PuddleJumper's workspaces with nothing to restore here (only
-		// tmux, Rex or remote desktops) wait for those.
+		// Rex or remote desktops, or tmux sessions ended since) wait for
+		// those.
 		var keep []sessionSpace
 		cur := s.Current
+		running := runningTmux()
 		for i, w := range s.Workspaces {
-			if !hasLayouts(w) {
+			if !hasLayouts(w) && !slices.ContainsFunc(w.Tmux, func(st sessionTmux) bool { return st.Host == "" && running(st.name()) }) {
 				if i < s.Current {
 					cur--
 				}
@@ -228,6 +282,16 @@ func (pj *jumper) restoreSession() bool {
 		}
 		w.active = max(0, min(ss.CurrentTab, len(w.tabs)-1))
 		pj.spaces = append(pj.spaces, w)
+		running := runningTmux()
+		for _, st := range ss.Tmux {
+			// This computer's, if still running; another's isn't
+			// reached for at startup.
+			if name := st.name(); st.Host == "" && running(name) {
+				if err := pj.attachTmuxIn(w, "", name); err != nil {
+					log.Printf("puddle-jumper: reattaching tmux %s: %v", name, err)
+				}
+			}
+		}
 	}
 	pj.cur = max(0, min(s.Current, len(pj.spaces)-1))
 	return true

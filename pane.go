@@ -17,6 +17,10 @@ type pane struct {
 
 	// A leaf.
 	term     *ghostty.Terminal
+	tmuxPane int    // tmux's ID for it, in a tmux tab
+	inTmux   bool   // a tmux pane
+	tmuxSize [2]int // its cells, as tmux last laid it out
+	tmuxGen  int    // its resizes, for redrawing once they settle
 	profile  string // its ID
 	startDir string // where it started
 	title    string

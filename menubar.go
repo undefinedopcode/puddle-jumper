@@ -7,8 +7,8 @@ import (
 )
 
 // The menu bar, as PuddleJumper's, in the desktop's global menu (KDE
-// Plasma's panel): File, Edit, View, Workspace and Help. tmux and Servers
-// come with sessions; Find and screenshots when they exist.
+// Plasma's panel): File, Edit, View, Workspace, tmux and Help. Servers
+// come with remote sessions; Find and screenshots when they exist.
 
 // menuBar is the menus as things are now, and what each item runs.
 func (pj *jumper) menuBar() ([]zp.MenuBarItem, map[string]func()) {
@@ -134,10 +134,11 @@ func (pj *jumper) menuBar() ([]zp.MenuBarItem, map[string]func()) {
 		}), i == pj.cur))
 	}
 
+	tmuxMenu := pj.tmuxMenu(item)
 	help := zp.MenuBarItem{Label: "&Help", Items: []zp.MenuBarItem{
 		cmd(cmdPalette, "Command &Palette…"),
 	}}
-	return []zp.MenuBarItem{file, edit, view, ws, help}, runs
+	return []zp.MenuBarItem{file, edit, view, ws, tmuxMenu, help}, runs
 }
 
 // nextNeedingYou is the first tab, after the one shown, whose program
