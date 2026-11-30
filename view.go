@@ -59,16 +59,19 @@ func (pj *jumper) view() *zp.El {
 		zp.Scroll(zp.Col(pj.sidebarCards()...).Gap(pj.cardGap()).Padding(4, sidebarPad, sidebarPad, sidebarPad)).Grow(1),
 		zp.Col(newTab).Padding(0, sidebarPad, sidebarPad, sidebarPad),
 	).W(zp.Px(pj.settings.SidebarWidth)).Shrink(0)
+	// The pane gap above the panes too, as between them: they'd sit
+	// against the title bar otherwise.
+	gap := pj.settings.PaneGap
 	var body *zp.El
 	if pj.sidebarShown() {
 		body = zp.Row(
 			sidebar,
-			zp.Stack(bodies...).Grow(1).Margin(0, sidebarPad, 0, 0),
+			zp.Stack(bodies...).Grow(1).Margin(gap, sidebarPad, 0, 0),
 		)
 	} else {
 		body = zp.Col(
 			pj.tabStrip(),
-			zp.Stack(bodies...).Grow(1).Margin(0, sidebarPad, 0, sidebarPad),
+			zp.Stack(bodies...).Grow(1).Margin(gap, sidebarPad, 0, sidebarPad),
 		)
 	}
 	main := zp.Col(
