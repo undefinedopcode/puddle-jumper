@@ -2,7 +2,7 @@
 
 A terminal for Linux (Wayland), built on
 [zeropoint](https://github.com/undefinedopcode/zeropoint) and libghostty: tabs
-of terminal panes, each with a live thumbnail in a sidebar.
+of split terminal panes, each tab with a live thumbnail in a sidebar.
 
 This is a Go port of PuddleJumper's terminal functionality, at the skeleton
 stage. The plan is zeropoint's `docs/puddlejumper-port.md`.
@@ -35,10 +35,17 @@ use (
 
 | Keys | |
 | --- | --- |
-| Ctrl+Shift+T | new tab, in the current tab's directory |
+| Ctrl+Shift+T | new tab, in the current pane's directory |
 | Ctrl+Shift+W | close the tab |
-| Ctrl+PageDown / PageUp | next / previous tab |
+| Ctrl+Tab / Ctrl+Shift+Tab | next / previous tab (also Ctrl+PageDown / PageUp) |
+| Ctrl+Shift+E | split the pane, the new one to the right |
+| Ctrl+Shift+O | split the pane, the new one below |
+| Ctrl+Shift+X | close the pane |
+| Ctrl+Alt+Arrow | move to the pane in that direction |
 | Ctrl+Shift+C / V | copy / paste |
+
+Dragging the gap between panes resizes them; a pane's buttons (split,
+close) show while the pointer is over it.
 
 Flags: `-font`, `-size`, `-scheme` (a built-in scheme, or `System` to follow
 the desktop's accent), `-tabs N`, and a command to run instead of your shell.

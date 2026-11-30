@@ -1,21 +1,33 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
+
 	zp "github.com/undefinedopcode/zeropoint"
 )
 
-// view is the window's content: the sidebar of tab cards, and the
-// terminals (all of them, the others hidden, so they keep running and
+// style is what's easier said as a style sheet: the gaps between panes
+// (a split's divider, lit only while it's hovered or dragged), and pane
+// buttons that show while the pointer is over the pane.
+var style = zp.MustStyleSheet(`
+.split > .divider { width: 8px; opacity: 0 }
+.split.vertical > .divider { width: auto; height: 8px }
+.split > .divider:hover, .split > .divider:active { opacity: 1 }
+.pane-buttons { opacity: 0 }
+.pane:hover .pane-buttons { opacity: 1 }
+`)
+
+// view is the window's content: the sidebar of tab cards, and the tabs'
+// panes (all of them, the other tabs hidden, so they keep running and
 // reporting).
 func (pj *jumper) view() *zp.El {
 	t := pj.theme
-	var cards, panes []*zp.El
+	var cards, bodies []*zp.El
 	for i, tb := range pj.tabs {
 		cards = append(cards, pj.card(i, tb))
-		panes = append(panes, zp.Terminal(t, tb.id, tb.term).
-			Scheme(pj.scheme).Font(pj.font).Size(pj.size).
-			Grow(1).Padding(8, 12).Radius(10).
-			Hidden(i != pj.active).AutoFocus())
+		bodies = append(bodies, zp.Col(pj.paneView(tb, tb.root)).Grow(1).Hidden(i != pj.active))
 	}
 	cards = append(cards, zp.Row(
 		zp.IconButton(t, "new", zp.IconPlus).Tooltip("New tab (Ctrl+Shift+T)"),
@@ -24,26 +36,88 @@ func (pj *jumper) view() *zp.El {
 	sidebar := zp.Scroll(zp.Col(cards...).Gap(8).Padding(10)).W(zp.Px(220))
 	return zp.Row(
 		sidebar,
-		zp.Stack(panes...).Grow(1).Margin(0, 10, 10, 0),
+		zp.Stack(bodies...).Grow(1).Margin(0, 10, 10, 0),
 	).Grow(1)
 }
 
-// card is a tab's place in the sidebar: a live thumbnail and its title.
-func (pj *jumper) card(i int, tb *tab) *zp.El {
+// paneView is a pane: a split's two, or a terminal in a card.
+func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 	t := pj.theme
-	title := tb.title
+	if !p.leaf() {
+		return zp.Split(t, p.id, p.vertical, p.ratio, pj.paneView(tb, p.a), pj.paneView(tb, p.b)).Grow(1)
+	}
+	focused := p == tb.focus
+	title := p.title
 	if title == "" {
 		title = "shell"
 	}
-	card := zp.Col(
-		zp.TerminalPreview(t, tb.term).H(zp.Px(104)).Radius(6),
+	titleFg := t.TextDim
+	if focused {
+		titleFg = t.Text
+	}
+	button := func(what string, icon *zp.IconImage, tip string) *zp.El {
+		return zp.IconButton(t, p.id+"."+what, icon).Size(12).Tooltip(tip)
+	}
+	strip := zp.Row(
+		zp.Text(title).Size(12).Fg(titleFg).Ellipsis().Shrink(1).MinW(zp.Px(0)),
+		zp.Text(shortDir(p.cwd)).Size(12).Fg(t.TextDim).Ellipsis().Shrink(2).MinW(zp.Px(0)),
+		zp.Row().Grow(1),
 		zp.Row(
-			zp.Text(title).Size(12).Ellipsis().Grow(1).MinW(zp.Px(0)),
-			zp.IconButton(t, tb.id+".close", zp.IconClose).Size(12).Tooltip("Close tab (Ctrl+Shift+W)"),
-		).Align(zp.Center).Gap(4),
+			button("split-right", zp.IconColumns, "Split right (Ctrl+Shift+E)"),
+			button("split-down", zp.IconRows, "Split down (Ctrl+Shift+O)"),
+			button("close", zp.IconClose, "Close pane (Ctrl+Shift+X)"),
+		).Class("pane-buttons").Gap(2),
+	).Align(zp.Center).Gap(10).H(zp.Px(30)).Padding(0, 6, 0, 12)
+
+	border := t.Border
+	if focused && len(tb.root.leaves()) > 1 {
+		border = t.Accent.WithAlpha(0.7)
+	}
+	return zp.Col(
+		strip,
+		zp.Terminal(t, p.id, p.term).
+			Scheme(pj.scheme).Font(pj.font).Size(pj.size).
+			Grow(1).Padding(6, 10).Radius(7),
+	).Class("pane").Grow(1).Padding(0, 4, 4, 4).
+		Bg(t.Surface).Radius(10).Border(1, border)
+}
+
+// card is a tab's place in the sidebar: a live thumbnail of its focused
+// pane, and its title.
+func (pj *jumper) card(i int, tb *tab) *zp.El {
+	t := pj.theme
+	f := tb.focus
+	title := f.title
+	if title == "" {
+		title = "shell"
+	}
+	label := []*zp.El{zp.Text(title).Size(12).Ellipsis().Grow(1).MinW(zp.Px(0))}
+	if n := len(tb.root.leaves()); n > 1 {
+		label = append(label, zp.Text(strings.Repeat("▪", min(n, 4))).Size(9).Fg(t.TextDim).Tooltip("panes"))
+	}
+	label = append(label, zp.IconButton(t, tb.id+".close-tab", zp.IconClose).Size(12).Tooltip("Close tab (Ctrl+Shift+W)"))
+	card := zp.Col(
+		zp.TerminalPreview(t, f.term).H(zp.Px(104)).Radius(6),
+		zp.Row(label...).Align(zp.Center).Gap(4),
 	).ID(tb.id + ".card").Gap(6).Padding(8).Radius(10).Cursor(zp.CursorPointer)
 	if i == pj.active {
 		card.Bg(t.Surface).Border(1, t.Accent.WithAlpha(0.6))
 	}
 	return card
+}
+
+// shortDir is a directory for a title strip: ~ for home.
+func shortDir(dir string) string {
+	if dir == "" {
+		return ""
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		if dir == home {
+			return "~"
+		}
+		if rel, ok := strings.CutPrefix(dir, home+string(filepath.Separator)); ok {
+			return "~/" + rel
+		}
+	}
+	return dir
 }

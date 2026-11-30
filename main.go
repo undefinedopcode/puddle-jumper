@@ -50,12 +50,13 @@ func main() {
 		Width: 1100, Height: 680, MinWidth: 480, MinHeight: 300,
 		Theme: &theme,
 	})
+	pj.win.SetStyleSheet(style)
 	for range max(1, *tabs) {
 		if err := pj.newTab(); err != nil {
 			log.Fatal(err)
 		}
 	}
-	pj.active = 0
+	pj.show(0)
 	go pj.run()
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
