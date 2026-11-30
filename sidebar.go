@@ -120,7 +120,7 @@ func (pj *jumper) compactThumbW() float32 {
 // left; beside it the title, and a line with the program's status (it
 // takes the line's start: there's no room for the pill) and the detail.
 func (pj *jumper) compactCard(tb *tab, shown bool) *zp.El {
-	t := pj.ct
+	t := pj.paneChrome(tb.focus)
 	title := []*zp.El{
 		zp.Icon(protocolIcon(tb.focus), 13).Shrink(0),
 		zp.Text(tabTitle(tb)).Size(12).Bold().Ellipsis().Grow(1).MinW(zp.Px(0)),

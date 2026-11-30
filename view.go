@@ -30,6 +30,7 @@ func styleSheet(s *Settings) *zp.StyleSheet {
 // ones not shown hidden, so they keep running and reporting).
 func (pj *jumper) view() *zp.El {
 	pj.ct = pj.chrome()
+	pj.chromes = nil // profiles' schemes may have changed
 	t, ct := pj.theme, pj.ct
 	var bodies []*zp.El
 	for wi, w := range pj.spaces {
@@ -85,6 +86,28 @@ func (pj *jumper) view() *zp.El {
 // fonts are the desktop's. Menus and dialogs keep the desktop's theme.
 func (pj *jumper) chrome() *zp.Theme {
 	return chromeOf(pj.theme, pj.scheme(pj.settings.Scheme))
+}
+
+// paneChrome is the theme a pane, and its tab's card, are drawn in: the
+// chrome's, or its profile's scheme's when that has one of its own (a
+// profile recolours its own tabs; the window stays in the app's).
+func (pj *jumper) paneChrome(p *pane) *zp.Theme {
+	if p == nil {
+		return pj.ct
+	}
+	name := pj.settings.resolve(p.profile).scheme
+	if name == pj.settings.Scheme {
+		return pj.ct
+	}
+	if t, ok := pj.chromes[name]; ok {
+		return t
+	}
+	if pj.chromes == nil {
+		pj.chromes = map[string]*zp.Theme{}
+	}
+	t := chromeOf(pj.theme, pj.scheme(name))
+	pj.chromes[name] = t
+	return t
 }
 
 // chromeOf is base with a scheme's colours (see chrome).
@@ -147,7 +170,7 @@ var blinks = map[string]zp.TermBlink{"program": zp.TermBlinkProgram, "on": zp.Te
 
 // paneView is a pane: a split's two, or a terminal in a card.
 func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
-	t := pj.ct
+	t := pj.paneChrome(p)
 	if !p.leaf() {
 		return zp.Split(t, p.id, p.vertical, p.ratio, pj.paneView(tb, p.a), pj.paneView(tb, p.b)).Grow(1)
 	}
@@ -233,7 +256,7 @@ func (pj *jumper) terminal(p *pane) *zp.El {
 // card is a tab's place in the sidebar: a live thumbnail of its focused
 // pane, and its title.
 func (pj *jumper) card(tb *tab, shown bool) *zp.El {
-	t := pj.ct
+	t := pj.paneChrome(tb.focus)
 	// The title row: the protocol icon, the title in bold, and on the
 	// right a dot for unseen output and the close button (on hover).
 	row := []*zp.El{
@@ -267,7 +290,7 @@ func (pj *jumper) card(tb *tab, shown bool) *zp.El {
 // (tinted and outlined in the accent) or not (lifted on hover), and
 // gives it its menu.
 func (pj *jumper) cardState(card *zp.El, tb *tab, shown bool) {
-	t := pj.ct
+	t := pj.paneChrome(tb.focus)
 	if shown {
 		card.Bg(t.Surface.Mix(t.Accent, 0.22)).Border(2, t.Accent)
 	} else {
@@ -326,7 +349,7 @@ func (pj *jumper) thumbH() float32 {
 // thumb is a tab's preview: its panes' terminals, arranged as its splits
 // are, the focused one outlined when there are several.
 func (pj *jumper) thumb(tb *tab, p *pane) *zp.El {
-	t := pj.ct
+	t := pj.paneChrome(tb.focus)
 	if p.leaf() {
 		e := zp.TerminalPreview(t, p.term).Grow(1).Radius(4).Clip()
 		if p == tb.focus && !tb.root.leaf() {

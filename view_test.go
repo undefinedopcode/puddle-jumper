@@ -90,3 +90,23 @@ func TestTabStrip(t *testing.T) {
 		t.Fatal("not back")
 	}
 }
+
+func TestProfileChrome(t *testing.T) {
+	home(t)
+	pj := testJumper(t)
+	pj.theme = &zp.DarkTheme
+	ubuntu := "Ubuntu"
+	pj.settings.Profiles = append(pj.settings.Profiles, Profile{ID: "kb", Name: "Kitchenbox", Scheme: &ubuntu})
+	pj.ct = pj.chrome()
+	plain, own := &pane{profile: "p2"}, &pane{profile: "kb"}
+	if pj.paneChrome(plain) != pj.ct {
+		t.Fatal("a profile without a scheme of its own isn't in the chrome")
+	}
+	pt := pj.paneChrome(own)
+	if pt == pj.ct || pt.Titlebar != zp.Hex("#300a24") {
+		t.Fatalf("Kitchenbox's tab: %v", pt.Titlebar)
+	}
+	if pj.paneChrome(own) != pt {
+		t.Fatal("not kept for the view")
+	}
+}

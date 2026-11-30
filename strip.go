@@ -69,7 +69,7 @@ func (pj *jumper) tabStrip() *zp.El {
 // stripTab is a tab in the strip: the protocol icon, the title, a dot
 // for its program's status or unseen output, and close on hover.
 func (pj *jumper) stripTab(tb *tab, shown bool, w float32) *zp.El {
-	t := pj.ct
+	t := pj.paneChrome(tb.focus)
 	row := []*zp.El{
 		zp.Icon(protocolIcon(tb.focus), 14).Shrink(0),
 		zp.Text(tabTitle(tb)).Size(12).Ellipsis().Grow(1).MinW(zp.Px(0)),

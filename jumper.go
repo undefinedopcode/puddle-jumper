@@ -26,21 +26,22 @@ type jumper struct {
 	cmd      []string    // a program for every new pane, from the command line
 	warned   map[string]bool
 
-	paste        *pendingPaste   // a multi-line paste waiting to be confirmed
-	profileMenu  bool            // the New Tab button's menu is open
-	wsMenu       bool            // the workspace switcher's menu is open
-	cardMenuOpen *cardMenuState  // a tab card's context menu
-	zoomed       bool            // the font size was zoomed: -size no longer holds
-	renaming     *renameDraft    // the Rename Tab dialog
-	pal          *palState       // the command palette, while open
-	inboxOpen    bool            // the toolbar's bell menu
-	collapsed    map[string]bool // the sidebar's folded groups, by key
-	stripMenu    bool            // the tab strip's list of every tab
-	ct           *zp.Theme       // the sidebar's and panes': the app scheme's colours (chrome)
-	quitting     []running       // asking before quitting with these running
-	wsRunning    []running       // what's running in wsClosing
-	wsEdit       *wsDraft        // the workspace dialog, while it's open
-	wsClosing    *workspace      // asking before closing this one
+	paste        *pendingPaste        // a multi-line paste waiting to be confirmed
+	profileMenu  bool                 // the New Tab button's menu is open
+	wsMenu       bool                 // the workspace switcher's menu is open
+	cardMenuOpen *cardMenuState       // a tab card's context menu
+	zoomed       bool                 // the font size was zoomed: -size no longer holds
+	renaming     *renameDraft         // the Rename Tab dialog
+	pal          *palState            // the command palette, while open
+	inboxOpen    bool                 // the toolbar's bell menu
+	collapsed    map[string]bool      // the sidebar's folded groups, by key
+	chromes      map[string]*zp.Theme // profiles' schemes' chrome, built as views need it
+	stripMenu    bool                 // the tab strip's list of every tab
+	ct           *zp.Theme            // the sidebar's and panes': the app scheme's colours (chrome)
+	quitting     []running            // asking before quitting with these running
+	wsRunning    []running            // what's running in wsClosing
+	wsEdit       *wsDraft             // the workspace dialog, while it's open
+	wsClosing    *workspace           // asking before closing this one
 
 	spaces  []*workspace
 	cur     int // the workspace shown
