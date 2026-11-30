@@ -298,7 +298,7 @@ func (pj *jumper) card(tb *tab, shown bool) *zp.El {
 	}
 	row = append(row, zp.IconButton(t, tb.id+".close-tab", zp.IconClose).Size(12).
 		Class("card-close").Transition(t.Transition).Tooltip("Close tab (Ctrl+Shift+W)"))
-	preview := pj.thumb(tb, tb.root).H(zp.Px(pj.thumbH()))
+	preview := pj.thumb(tb, tb.root).H(zp.Px(pj.thumbH())).Grow(0)
 	if r := tabStatus(tb); r != nil {
 		preview = zp.Stack(preview,
 			zp.Col(zp.Row(statusPill(r, t.Accent)).MinW(zp.Px(0))).Align(zp.Start).Padding(5)).H(zp.Px(pj.thumbH()))

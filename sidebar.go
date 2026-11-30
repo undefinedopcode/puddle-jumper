@@ -159,7 +159,9 @@ func (pj *jumper) compactCard(tb *tab, shown bool) *zp.El {
 	sub = append(sub, zp.Text(detail).Size(11).Fg(t.TextDim).Ellipsis().Shrink(1).MinW(zp.Px(0)))
 
 	card := zp.Row(
-		pj.thumb(tb, tb.root).W(zp.Px(pj.compactThumbW())).H(zp.Px(compactThumbH)).Shrink(0),
+		// Not growing: a short title would leave it room to (thumbnails
+		// all of a size, as PuddleJumper's).
+		pj.thumb(tb, tb.root).W(zp.Px(pj.compactThumbW())).H(zp.Px(compactThumbH)).Grow(0).Shrink(0),
 		zp.Col(
 			zp.Row(title...).Align(zp.Center).Gap(5),
 			zp.Row(sub...).Align(zp.Center).Gap(4),
