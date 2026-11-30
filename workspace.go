@@ -96,7 +96,7 @@ func (pj *jumper) spaceDot(w *workspace, size float32) *zp.El {
 // spaceHeader is the switcher above the sidebar's cards: the workspace's
 // dot and name, a dot if another has unseen output, and its menu.
 func (pj *jumper) spaceHeader() *zp.El {
-	t := pj.theme
+	t := pj.ct
 	w := pj.space()
 	row := zp.Row(pj.spaceDot(w, 10), zp.Text(w.name).Bold().Ellipsis().Shrink(1).MinW(zp.Px(0)))
 	if pj.otherUnseen() {
@@ -147,7 +147,7 @@ func menuRow(t *zp.Theme, row *zp.El, id string) *zp.El {
 
 // emptySpace fills a workspace without tabs.
 func (pj *jumper) emptySpace() *zp.El {
-	t := pj.theme
+	t := pj.ct
 	return zp.Col(
 		zp.Text(pj.space().name).Bold().Size(t.FontSize+4),
 		zp.Text("No tabs here yet.").Fg(t.TextDim),

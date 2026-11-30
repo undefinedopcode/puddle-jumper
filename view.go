@@ -27,7 +27,8 @@ func styleSheet(s *Settings) *zp.StyleSheet {
 // of its tabs' cards, and the panes of every tab in every workspace (the
 // ones not shown hidden, so they keep running and reporting).
 func (pj *jumper) view() *zp.El {
-	t := pj.theme
+	pj.ct = pj.chrome()
+	t, ct := pj.theme, pj.ct
 	cards := []*zp.El{pj.spaceHeader()}
 	var bodies []*zp.El
 	for wi, w := range pj.spaces {
@@ -51,8 +52,8 @@ func (pj *jumper) view() *zp.El {
 		items = append(items, zp.MenuItem(t, "profile."+p.ID, label, ""))
 	}
 	cards = append(cards, zp.Row(
-		zp.IconButton(t, "settings", zp.IconMenu).Tooltip("Settings (Ctrl+,)"),
-		zp.SplitButton(t, "new", zp.Icon(zp.IconPlus, 14), pj.profileMenu, zp.Menu(t, items...)).
+		zp.IconButton(ct, "settings", zp.IconMenu).Tooltip("Settings (Ctrl+,)"),
+		zp.SplitButton(ct, "new", zp.Icon(zp.IconPlus, 14), pj.profileMenu, zp.Menu(t, items...)).
 			Tooltip("New tab (Ctrl+Shift+T); ▾ for a profile"),
 	).Justify(zp.Center).Gap(6))
 
@@ -60,8 +61,44 @@ func (pj *jumper) view() *zp.El {
 	main := zp.Row(
 		sidebar,
 		zp.Stack(bodies...).Grow(1).Margin(0, sidebarPad, sidebarPad, 0),
-	).Grow(1)
-	return zp.Stack(main, pj.prefsView(), pj.spaceDialog(), pj.closeSpaceBox(), pj.renameDialog(), pj.paletteView(), pj.quitBox(), pj.pasteBox()).Grow(1)
+	).Grow(1).Bg(ct.Window).Fg(ct.Text)
+	root := zp.Stack(main, pj.prefsView(), pj.spaceDialog(), pj.closeSpaceBox(), pj.renameDialog(), pj.paletteView(), pj.quitBox(), pj.pasteBox()).Grow(1)
+	if pj.settings.FrameColours {
+		root.FrameTheme(ct)
+	}
+	return root
+}
+
+// chrome is the theme the sidebar and panes are drawn in: the app-wide
+// terminal scheme's background and foreground, mixed as PuddleJumper's
+// cardstyle does, so they read as part of the terminal; the accent and
+// fonts are the desktop's. Menus and dialogs keep the desktop's theme.
+func (pj *jumper) chrome() *zp.Theme {
+	return chromeOf(pj.theme, pj.scheme(pj.settings.Scheme))
+}
+
+// chromeOf is base with a scheme's colours (see chrome).
+func chromeOf(base *zp.Theme, cs zp.ColorScheme) *zp.Theme {
+	bg, fg := cs.Background.WithAlpha(1), cs.Foreground.WithAlpha(1)
+	c := *base
+	side := bg.Mix(fg, 0.04) // cardstyle::surface
+	c.Window = side
+	c.Surface = side.Mix(fg, 0.07) // a card
+	c.Text = fg
+	// Dim text: toward the background, but no further than 3:1 against
+	// it, which a low-contrast scheme would otherwise pass.
+	c.TextDim = fg
+	for k := float32(0.45); k > 0; k -= 0.05 {
+		if d := fg.Mix(side, k); d.Contrast(side) >= 3 {
+			c.TextDim = d
+			break
+		}
+	}
+	c.Border = side.Mix(fg, 0.14)
+	c.Hover = fg.WithAlpha(0.08)
+	c.Pressed = fg.WithAlpha(0.14)
+	c.Titlebar = bg // the frame's, with FrameColours
+	return &c
 }
 
 // pasteBox asks before a paste of several lines goes to a terminal.
@@ -100,7 +137,7 @@ var blinks = map[string]zp.TermBlink{"program": zp.TermBlinkProgram, "on": zp.Te
 
 // paneView is a pane: a split's two, or a terminal in a card.
 func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
-	t := pj.theme
+	t := pj.ct
 	if !p.leaf() {
 		return zp.Split(t, p.id, p.vertical, p.ratio, pj.paneView(tb, p.a), pj.paneView(tb, p.b)).Grow(1)
 	}
@@ -143,7 +180,7 @@ func (pj *jumper) terminal(p *pane) *zp.El {
 	s := pj.settings
 	r := s.resolve(p.profile)
 	return zp.Terminal(pj.theme, p.id, p.term).
-		Scheme(pj.scheme(r.scheme)).Font(r.font).Size(r.size).
+		Scheme(pj.scheme(r.scheme)).Font(r.font).Size(pointsToPx(r.size)).
 		LineSpacing(s.LineSpacing).MinContrast(s.MinContrast).BgOpacity(s.Opacity).
 		BoldBright(s.BoldBright).CursorBlink(blinks[s.CursorBlink]).
 		PasteConfirm(s.ConfirmPaste).PasteTrim(s.TrimPaste).
@@ -153,7 +190,7 @@ func (pj *jumper) terminal(p *pane) *zp.El {
 // card is a tab's place in the sidebar: a live thumbnail of its focused
 // pane, and its title.
 func (pj *jumper) card(tb *tab, shown bool) *zp.El {
-	t := pj.theme
+	t := pj.ct
 	title := tabTitle(tb)
 	var label []*zp.El
 	if tb.unseen {
@@ -164,9 +201,13 @@ func (pj *jumper) card(tb *tab, shown bool) *zp.El {
 	card := zp.Col(
 		pj.thumb(tb, tb.root).H(zp.Px(pj.thumbH())),
 		zp.Row(label...).Align(zp.Center).Gap(4),
-	).ID(tb.id+".card").Gap(6).Padding(cardPad).Radius(10).Border(1, zp.Transparent).Cursor(zp.CursorPointer)
+	).ID(tb.id+".card").Gap(6).Padding(cardPad).Radius(6).Border(2, zp.Transparent).Cursor(zp.CursorPointer).
+		Bg(t.Surface).Transition(t.Transition / 2)
 	if shown {
-		card.Bg(t.Surface).Border(1, t.Accent.WithAlpha(0.6))
+		card.Bg(t.Surface.Mix(t.Accent, 0.22)).Border(2, t.Accent)
+	} else {
+		hover := t.Window.Mix(t.Text, 0.12) // cardstyle: 12% over the surface when hovered
+		card.Hover(func(s *zp.Style) { s.Background = hover })
 	}
 	if m := pj.cardMenuOpen; m != nil && m.tab == tb {
 		card.PopoverAt(true, m.x, m.y, pj.cardMenu(tb))
@@ -195,7 +236,7 @@ func (pj *jumper) thumbH() float32 {
 // thumb is a tab's preview: its panes' terminals, arranged as its splits
 // are, the focused one outlined when there are several.
 func (pj *jumper) thumb(tb *tab, p *pane) *zp.El {
-	t := pj.theme
+	t := pj.ct
 	if p.leaf() {
 		e := zp.TerminalPreview(t, p.term).Grow(1).Radius(4).Clip()
 		if p == tb.focus && !tb.root.leaf() {

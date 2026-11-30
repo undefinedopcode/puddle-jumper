@@ -30,6 +30,7 @@ type Settings struct {
 
 	Reopen       bool `json:"reopen"` // the last session's workspaces and tabs, at startup
 	ConfirmClose bool `json:"confirmCloseWithRunningProcesses"`
+	FrameColours bool `json:"frameFollowsScheme"` // the window frame in the terminal scheme's colours
 	ConfirmPaste bool `json:"confirmMultilinePaste"`
 	TrimPaste    bool `json:"trimPaste"`
 
@@ -62,7 +63,7 @@ func defaultSettings() *Settings {
 		Font: "monospace", FontSize: 13, Scheme: "System",
 		LineSpacing: 1, MinContrast: 1, Opacity: 1,
 		CursorBlink: "program", Padding: 8, PaneGap: 8, Scrollback: 10000,
-		ConfirmPaste: true, SidebarWidth: 220, Reopen: true, ConfirmClose: true,
+		ConfirmPaste: true, SidebarWidth: 220, Reopen: true, ConfirmClose: true, FrameColours: true,
 	}
 	s.Window.Width, s.Window.Height = 1100, 680
 	return s
@@ -247,3 +248,7 @@ func (s *Settings) save() error {
 	}
 	return os.Rename(tmp, path)
 }
+
+// pointsToPx is a font size in points (as the settings and PuddleJumper
+// keep it) in zeropoint's logical pixels, at 96 to the inch as Qt has it.
+func pointsToPx(pt float32) float32 { return pt * 96 / 72 }

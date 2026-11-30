@@ -195,6 +195,8 @@ func (pj *jumper) appearancePage() *zp.El {
 			pj.field("Minimum contrast", "Lightens or darkens text too close to its background. 1 is off.",
 				pj.slider("set.contrast", s.MinContrast, 1, 7, 0.5, "%.1f:1")),
 			pj.field("Background opacity", "", pj.slider("set.opacity", float64(s.Opacity)*100, 30, 100, 5, "%.0f%%")),
+			pj.field("Window frame in the scheme's colours", "The title bar and border too, not only the sidebar and panes.",
+				zp.Switch(t, "set.frame", "", s.FrameColours)),
 		),
 		pj.section("Layout",
 			pj.field("Padding", "Around a terminal's text.", zp.NumberInput(t, "set.padding", float64(s.Padding), 0, 32, 1).Suffix("px")),
@@ -380,6 +382,8 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 		switch e.ID {
 		case "set.bold":
 			pj.change(func(s *Settings) { s.BoldBright = e.On })
+		case "set.frame":
+			pj.change(func(s *Settings) { s.FrameColours = e.On })
 		case "set.confirmclose":
 			pj.change(func(s *Settings) { s.ConfirmClose = e.On })
 		case "set.reopen":

@@ -33,6 +33,7 @@ type jumper struct {
 	zoomed       bool           // the font size was zoomed: -size no longer holds
 	renaming     *renameDraft   // the Rename Tab dialog
 	pal          *palState      // the command palette, while open
+	ct           *zp.Theme      // the sidebar's and panes': the app scheme's colours (chrome)
 	quitting     []running      // asking before quitting with these running
 	wsRunning    []running      // what's running in wsClosing
 	wsEdit       *wsDraft       // the workspace dialog, while it's open
