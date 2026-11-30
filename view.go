@@ -36,7 +36,7 @@ func (pj *jumper) view() *zp.El {
 			if wi == pj.cur {
 				cards = append(cards, pj.card(tb, shown))
 			}
-			bodies = append(bodies, zp.Col(pj.paneView(tb, tb.root)).Grow(1).Hidden(!shown))
+			bodies = append(bodies, zp.Col(pj.paneView(tb, tb.root)).Grow(1).Invisible(!shown))
 		}
 	}
 	if len(pj.space().tabs) == 0 {
