@@ -2,7 +2,7 @@ module github.com/undefinedopcode/puddle-jumper
 
 go 1.27.4
 
-require github.com/undefinedopcode/zeropoint v0.0.0-20261130182138-46216577bf6a
+require github.com/undefinedopcode/zeropoint v0.0.0-20261130184150-02bffe4542e9
 
 require (
 	github.com/creack/pty v1.1.24 // indirect

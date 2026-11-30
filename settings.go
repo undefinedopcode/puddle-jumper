@@ -28,6 +28,7 @@ type Settings struct {
 	PaneGap     float32 `json:"paneGap"`
 	Scrollback  int     `json:"scrollback"`
 
+	Reopen       bool `json:"reopen"` // the last session's workspaces and tabs, at startup
 	ConfirmPaste bool `json:"confirmMultilinePaste"`
 	TrimPaste    bool `json:"trimPaste"`
 
@@ -60,7 +61,7 @@ func defaultSettings() *Settings {
 		Font: "monospace", FontSize: 13, Scheme: "System",
 		LineSpacing: 1, MinContrast: 1, Opacity: 1,
 		CursorBlink: "program", Padding: 8, PaneGap: 8, Scrollback: 10000,
-		ConfirmPaste: true, SidebarWidth: 220,
+		ConfirmPaste: true, SidebarWidth: 220, Reopen: true,
 	}
 	s.Window.Width, s.Window.Height = 1100, 680
 	return s

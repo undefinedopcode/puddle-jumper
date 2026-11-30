@@ -210,6 +210,9 @@ func (pj *jumper) terminalPage() *zp.El {
 	t := pj.theme
 	s := pj.file
 	return zp.Col(
+		pj.section("Startup",
+			pj.field("Reopen workspaces and tabs", "Each pane starts a fresh shell where it was.", zp.Switch(t, "set.reopen", "", s.Reopen)),
+		),
 		pj.section("History",
 			pj.field("Scrollback", "Lines kept for each terminal (for new terminals).",
 				zp.NumberInput(t, "set.scrollback", float64(s.Scrollback), 1000, 1000000, 1000).Suffix("lines").W(zp.Px(170))),
@@ -373,6 +376,8 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 		switch e.ID {
 		case "set.bold":
 			pj.change(func(s *Settings) { s.BoldBright = e.On })
+		case "set.reopen":
+			pj.change(func(s *Settings) { s.Reopen = e.On })
 		case "set.confirm":
 			pj.change(func(s *Settings) { s.ConfirmPaste = e.On })
 		case "set.trim":

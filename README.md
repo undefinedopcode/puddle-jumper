@@ -41,7 +41,10 @@ use (
 | Ctrl+Shift+E | split the pane, the new one to the right |
 | Ctrl+Shift+O | split the pane, the new one below |
 | Ctrl+Shift+X | close the pane |
+| Ctrl+Shift+N / M | next / previous pane |
 | Ctrl+Alt+Arrow | move to the pane in that direction |
+| Ctrl+Shift+PgDown / PgUp | next / previous workspace |
+| Ctrl+, | settings |
 | Ctrl+Shift+C / V | copy / paste |
 
 Dragging the gap between panes resizes them; a pane's buttons (split,
@@ -51,6 +54,22 @@ Flags: `-font`, `-size`, `-scheme` and `-profile` (by name or ID) override
 the settings for one run; `-tabs N` opens several tabs; and a command after
 the flags runs in every new pane in place of the profile's shell.
 `PUDDLEJUMPER_SHELL` also overrides every profile's shell, as in PuddleJumper.
+
+## Workspaces and sessions
+
+A workspace is a named group of tabs, such as one per project, with a
+colour and a folder its new tabs start in. The switcher above the cards
+lists them (with New, Edit and Close Workspace); one is shown at a time,
+the others' programs still running. A dot marks a tab with output you
+haven't seen, and the switcher shows one while another workspace has.
+
+The workspaces, tabs and split layouts are saved as they change, in
+`~/.local/state/puddle-jumper/session.json`, and reopened at the next
+start: each pane gets a fresh shell in its directory, with its profile.
+(Settings → Terminal turns this off; giving a command or `-tabs` opens just
+that.) The format is PuddleJumper's, and the first time, its saved session
+is reopened: its local tabs, that is; tmux, Rex and remote desktop tabs come
+later.
 
 ## Settings and profiles
 

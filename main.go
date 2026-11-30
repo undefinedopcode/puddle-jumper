@@ -92,12 +92,23 @@ func main() {
 		Theme: &theme,
 	})
 	pj.win.SetStyleSheet(styleSheet(settings))
-	for range max(1, *tabs) {
+	// Reopen the last session, unless the command line says what to open.
+	tabsSet := false
+	flag.Visit(func(f *flag.Flag) { tabsSet = tabsSet || f.Name == "tabs" })
+	if !(settings.Reopen && pj.cmd == nil && !tabsSet && pj.restoreSession()) {
+		pj.newSpace("Default", "", "")
+		for range max(1, *tabs) {
+			if err := pj.newTab(""); err != nil {
+				log.Fatal(err)
+			}
+		}
+	}
+	if len(pj.space().tabs) == 0 && len(pj.spaces) == 1 {
 		if err := pj.newTab(""); err != nil {
 			log.Fatal(err)
 		}
 	}
-	pj.show(0)
+	pj.switchTo(pj.cur)
 	go pj.run()
 	if err := app.Run(); err != nil {
 		log.Fatal(err)

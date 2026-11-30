@@ -23,15 +23,24 @@ func styleSheet(s *Settings) *zp.StyleSheet {
 `, s.PaneGap))
 }
 
-// view is the window's content: the sidebar of tab cards, and the tabs'
-// panes (all of them, the other tabs hidden, so they keep running and
-// reporting).
+// view is the window's content: the workspace switcher and the sidebar
+// of its tabs' cards, and the panes of every tab in every workspace (the
+// ones not shown hidden, so they keep running and reporting).
 func (pj *jumper) view() *zp.El {
 	t := pj.theme
-	var cards, bodies []*zp.El
-	for i, tb := range pj.tabs {
-		cards = append(cards, pj.card(i, tb))
-		bodies = append(bodies, zp.Col(pj.paneView(tb, tb.root)).Grow(1).Hidden(i != pj.active))
+	cards := []*zp.El{pj.spaceHeader()}
+	var bodies []*zp.El
+	for wi, w := range pj.spaces {
+		for i, tb := range w.tabs {
+			shown := wi == pj.cur && i == w.active
+			if wi == pj.cur {
+				cards = append(cards, pj.card(tb, shown))
+			}
+			bodies = append(bodies, zp.Col(pj.paneView(tb, tb.root)).Grow(1).Hidden(!shown))
+		}
+	}
+	if len(pj.space().tabs) == 0 {
+		bodies = append(bodies, pj.emptySpace())
 	}
 	var items []*zp.El
 	for _, p := range pj.settings.Profiles {
@@ -52,7 +61,7 @@ func (pj *jumper) view() *zp.El {
 		sidebar,
 		zp.Stack(bodies...).Grow(1).Margin(0, 10, 10, 0),
 	).Grow(1)
-	return zp.Stack(main, pj.prefsView(), pj.pasteBox()).Grow(1)
+	return zp.Stack(main, pj.prefsView(), pj.spaceDialog(), pj.closeSpaceBox(), pj.pasteBox()).Grow(1)
 }
 
 // pasteBox asks before a paste of several lines goes to a terminal.
@@ -143,14 +152,18 @@ func (pj *jumper) terminal(p *pane) *zp.El {
 
 // card is a tab's place in the sidebar: a live thumbnail of its focused
 // pane, and its title.
-func (pj *jumper) card(i int, tb *tab) *zp.El {
+func (pj *jumper) card(tb *tab, shown bool) *zp.El {
 	t := pj.theme
 	f := tb.focus
 	title := f.title
 	if title == "" {
 		title = "shell"
 	}
-	label := []*zp.El{zp.Text(title).Size(12).Ellipsis().Grow(1).MinW(zp.Px(0))}
+	var label []*zp.El
+	if tb.unseen {
+		label = append(label, zp.Dot(t.Accent, 6).Tooltip("Output since you last looked"))
+	}
+	label = append(label, zp.Text(title).Size(12).Ellipsis().Grow(1).MinW(zp.Px(0)))
 	if n := len(tb.root.leaves()); n > 1 {
 		label = append(label, zp.Text(strings.Repeat("▪", min(n, 4))).Size(9).Fg(t.TextDim).Tooltip("panes"))
 	}
@@ -159,7 +172,7 @@ func (pj *jumper) card(i int, tb *tab) *zp.El {
 		zp.TerminalPreview(t, f.term).H(zp.Px(104)).Radius(6),
 		zp.Row(label...).Align(zp.Center).Gap(4),
 	).ID(tb.id + ".card").Gap(6).Padding(8).Radius(10).Cursor(zp.CursorPointer)
-	if i == pj.active {
+	if shown {
 		card.Bg(t.Surface).Border(1, t.Accent.WithAlpha(0.6))
 	}
 	return card

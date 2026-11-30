@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -9,8 +11,9 @@ import (
 	"github.com/undefinedopcode/zeropoint/ghostty"
 )
 
-// jumper is the app: its window and tabs. It runs on its own goroutine
-// (run), reading the window's events and showing the view after each.
+// jumper is the app: its window, workspaces and tabs. It runs on its own
+// goroutine (run), reading the window's events and showing the view
+// after each.
 type jumper struct {
 	app      *zp.App
 	win      *zp.Window
@@ -25,12 +28,16 @@ type jumper struct {
 
 	paste       *pendingPaste // a multi-line paste waiting to be confirmed
 	profileMenu bool          // the New Tab button's menu is open
+	wsMenu      bool          // the workspace switcher's menu is open
+	wsEdit      *wsDraft      // the workspace dialog, while it's open
+	wsClosing   *workspace    // asking before closing this one
 
-	tabs    []*tab
-	active  int
+	spaces  []*workspace
+	cur     int // the workspace shown
 	nextID  int
 	title   string // the window's, as last set
 	focusTo string // the pane to give the keyboard, after the next Show
+	saved   string // the session as last written
 }
 
 // pendingPaste is a paste held back for the user to confirm.
@@ -41,9 +48,10 @@ type pendingPaste struct {
 
 // tab is a tree of panes, one of which has the keyboard.
 type tab struct {
-	id    string
-	root  *pane
-	focus *pane // a leaf
+	id     string
+	root   *pane
+	focus  *pane // a leaf
+	unseen bool  // output since it was last shown
 }
 
 const (
@@ -54,10 +62,14 @@ const (
 	cmdSplitRight = "split-right"
 	cmdSplitDown  = "split-down"
 	cmdClosePane  = "close-pane"
+	cmdNextPane   = "next-pane"
+	cmdPrevPane   = "prev-pane"
 	cmdPaneLeft   = "pane-left"
 	cmdPaneRight  = "pane-right"
 	cmdPaneUp     = "pane-up"
 	cmdPaneDown   = "pane-down"
+	cmdNextSpace  = "next-workspace"
+	cmdPrevSpace  = "prev-workspace"
 )
 
 // post runs f on run's goroutine, which owns the app's state.
@@ -65,7 +77,8 @@ func (pj *jumper) post(f func()) {
 	pj.posts <- f
 }
 
-// The keys are PuddleJumper's; moving between panes is Ghostty's.
+// The keys are PuddleJumper's; moving between panes by direction is
+// Ghostty's.
 var shortcuts = []zp.Shortcut{
 	{ID: cmdNewTab, Key: 't', Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdSettings, Key: ',', Mods: zp.ModCtrl},
@@ -74,9 +87,13 @@ var shortcuts = []zp.Shortcut{
 	{ID: cmdPrevTab, Key: zp.KeyTab, Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdNextTab, Key: zp.KeyPageDown, Mods: zp.ModCtrl},
 	{ID: cmdPrevTab, Key: zp.KeyPageUp, Mods: zp.ModCtrl},
+	{ID: cmdNextSpace, Key: zp.KeyPageDown, Mods: zp.ModCtrl | zp.ModShift},
+	{ID: cmdPrevSpace, Key: zp.KeyPageUp, Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdSplitRight, Key: 'e', Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdSplitDown, Key: 'o', Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdClosePane, Key: 'x', Mods: zp.ModCtrl | zp.ModShift},
+	{ID: cmdNextPane, Key: 'n', Mods: zp.ModCtrl | zp.ModShift},
+	{ID: cmdPrevPane, Key: 'm', Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdPaneLeft, Key: zp.KeyLeft, Mods: zp.ModCtrl | zp.ModAlt},
 	{ID: cmdPaneRight, Key: zp.KeyRight, Mods: zp.ModCtrl | zp.ModAlt},
 	{ID: cmdPaneUp, Key: zp.KeyUp, Mods: zp.ModCtrl | zp.ModAlt},
@@ -99,11 +116,14 @@ func (pj *jumper) newPane(profile, dir string) (*pane, error) {
 	if dir != "" {
 		o.Dir = dir
 	}
+	if o.Dir == "" {
+		o.Dir, _ = os.Getwd() // where the terminal starts anyway
+	}
 	term, err := ghostty.Start(o)
 	if err != nil {
 		return nil, err
 	}
-	return &pane{id: pj.id("pane"), profile: r.profile, term: term}, nil
+	return &pane{id: pj.id("pane"), profile: r.profile, term: term, startDir: o.Dir}, nil
 }
 
 // dirOf is where a pane's shell is now.
@@ -114,28 +134,41 @@ func dirOf(p *pane) string {
 	if p.cwd != "" {
 		return p.cwd
 	}
-	return p.term.Cwd()
+	if d := p.term.Cwd(); d != "" {
+		return d
+	}
+	return p.startDir // the shell's not there yet, or /proc can't say
 }
 
-// newTab opens a tab with a profile ("": the default): in the profile's
-// directory if it has one, or else the focused pane's.
+// newTab opens a tab in the current workspace with a profile ("": the
+// default): in the profile's directory if it has one, else the
+// workspace's folder, else where the focused pane is.
 func (pj *jumper) newTab(profile string) error {
+	w := pj.space()
 	dir := ""
 	if pj.settings.resolve(profile).dir == "" {
-		dir = dirOf(pj.focused())
+		dir = expandHome(w.root)
+		if dir == "" {
+			dir = dirOf(pj.focused())
+		}
 	}
 	p, err := pj.newPane(profile, dir)
 	if err != nil {
 		return err
 	}
-	pj.tabs = append(pj.tabs, &tab{id: pj.id("tab"), root: p, focus: p})
-	pj.show(len(pj.tabs) - 1)
+	w.tabs = append(w.tabs, &tab{id: pj.id("tab"), root: p, focus: p})
+	pj.show(len(w.tabs) - 1)
 	return nil
 }
 
+// space is the workspace shown.
+func (pj *jumper) space() *workspace { return pj.spaces[pj.cur] }
+
+// current is the tab shown, if the workspace has one.
 func (pj *jumper) current() *tab {
-	if pj.active >= 0 && pj.active < len(pj.tabs) {
-		return pj.tabs[pj.active]
+	w := pj.space()
+	if w.active >= 0 && w.active < len(w.tabs) {
+		return w.tabs[w.active]
 	}
 	return nil
 }
@@ -148,13 +181,17 @@ func (pj *jumper) focused() *pane {
 	return nil
 }
 
-// show makes tab i the active one, its focused pane taking the keyboard.
+// show makes tab i of the current workspace the one shown, its focused
+// pane taking the keyboard.
 func (pj *jumper) show(i int) {
-	if i < 0 || i >= len(pj.tabs) {
+	w := pj.space()
+	if i < 0 || i >= len(w.tabs) {
 		return
 	}
-	pj.active = i
-	pj.focus(pj.tabs[i], pj.tabs[i].focus)
+	w.active = i
+	t := w.tabs[i]
+	t.unseen = false
+	pj.focus(t, t.focus)
 }
 
 func (pj *jumper) focus(t *tab, p *pane) {
@@ -184,14 +221,13 @@ func (pj *jumper) split(vertical bool) error {
 	return nil
 }
 
-// closePane closes a pane; its sibling takes the split's place. The tab
-// closes with its last pane.
-func (pj *jumper) closePane(ti int, p *pane) {
-	t := pj.tabs[ti]
+// closePane closes a pane of tab t; its sibling takes the split's place.
+// The tab closes with its last pane.
+func (pj *jumper) closePane(t *tab, p *pane) {
 	p.term.Close()
 	s := p.parent
 	if s == nil {
-		pj.closeTab(ti)
+		pj.closeTab(t)
 		return
 	}
 	sib := s.a
@@ -206,7 +242,7 @@ func (pj *jumper) closePane(ti int, p *pane) {
 		if s.b == p {
 			next = ls[len(ls)-1]
 		}
-		if ti == pj.active {
+		if t == pj.current() {
 			pj.focus(t, next)
 		} else {
 			t.focus = next
@@ -214,58 +250,69 @@ func (pj *jumper) closePane(ti int, p *pane) {
 	}
 }
 
-// closeTab closes tab i; the window closes with the last one.
-func (pj *jumper) closeTab(i int) {
-	if i < 0 || i >= len(pj.tabs) {
+// closeTab closes a tab. The window closes with the last tab of the last
+// workspace; another workspace left empty stays, to open tabs in.
+func (pj *jumper) closeTab(t *tab) {
+	w, i := pj.tabOf(t.id)
+	if w == nil {
 		return
 	}
-	for _, p := range pj.tabs[i].root.leaves() {
+	for _, p := range t.root.leaves() {
 		p.term.Close()
 	}
-	pj.tabs = append(pj.tabs[:i], pj.tabs[i+1:]...)
-	if len(pj.tabs) == 0 {
+	w.tabs = slices.Delete(w.tabs, i, i+1)
+	if len(w.tabs) == 0 && len(pj.spaces) == 1 {
 		pj.win.Close()
 		return
 	}
-	if pj.active > i || pj.active >= len(pj.tabs) {
-		pj.active--
+	if w.active > i || w.active >= len(w.tabs) {
+		w.active = max(0, w.active-1)
 	}
-	pj.show(max(0, pj.active))
+	if w == pj.space() {
+		pj.show(w.active)
+	}
 }
 
 func (pj *jumper) closeAll() {
-	for _, t := range pj.tabs {
-		for _, p := range t.root.leaves() {
-			p.term.Close()
+	for _, w := range pj.spaces {
+		for _, t := range w.tabs {
+			for _, p := range t.root.leaves() {
+				p.term.Close()
+			}
 		}
 	}
 }
 
-// tabOf is the index of the tab with this ID (or a card's).
-func (pj *jumper) tabOf(id string) int {
+// tabOf finds the tab with this ID (or a card's), and its workspace.
+func (pj *jumper) tabOf(id string) (*workspace, int) {
 	id, _, _ = strings.Cut(id, ".")
-	for i, t := range pj.tabs {
-		if t.id == id {
-			return i
+	for _, w := range pj.spaces {
+		for i, t := range w.tabs {
+			if t.id == id {
+				return w, i
+			}
 		}
 	}
-	return -1
+	return nil, -1
 }
 
-// paneOf finds the pane with this ID (or one of its buttons'), and its
-// tab.
-func (pj *jumper) paneOf(id string) (int, *pane) {
+// paneOf finds the pane with this ID (or one of its buttons'), its tab
+// and its workspace.
+func (pj *jumper) paneOf(id string) (*workspace, *tab, *pane) {
 	id, _, _ = strings.Cut(id, ".")
-	for i, t := range pj.tabs {
-		if p := t.root.find(id); p != nil {
-			return i, p
+	for _, w := range pj.spaces {
+		for _, t := range w.tabs {
+			if p := t.root.find(id); p != nil {
+				return w, t, p
+			}
 		}
 	}
-	return -1, nil
+	return nil, nil, nil
 }
 
 func (pj *jumper) command(id string) {
 	t := pj.current()
+	w := pj.space()
 	var err error
 	switch id {
 	case cmdNewTab:
@@ -276,18 +323,36 @@ func (pj *jumper) command(id string) {
 		} else {
 			pj.openPrefs()
 		}
+	case cmdNextSpace:
+		pj.switchTo((pj.cur + 1) % len(pj.spaces))
+	case cmdPrevSpace:
+		pj.switchTo((pj.cur + len(pj.spaces) - 1) % len(pj.spaces))
+	}
+	if t == nil { // an empty workspace: the rest need a tab
+		pj.reportErr(err)
+		return
+	}
+	switch id {
 	case cmdCloseTab:
-		pj.closeTab(pj.active)
+		pj.closeTab(t)
 	case cmdNextTab:
-		pj.show((pj.active + 1) % len(pj.tabs))
+		pj.show((w.active + 1) % len(w.tabs))
 	case cmdPrevTab:
-		pj.show((pj.active + len(pj.tabs) - 1) % len(pj.tabs))
+		pj.show((w.active + len(w.tabs) - 1) % len(w.tabs))
 	case cmdSplitRight:
 		err = pj.split(false)
 	case cmdSplitDown:
 		err = pj.split(true)
 	case cmdClosePane:
-		pj.closePane(pj.active, t.focus)
+		pj.closePane(t, t.focus)
+	case cmdNextPane, cmdPrevPane:
+		ls := t.root.leaves()
+		i := slices.Index(ls, t.focus)
+		d := 1
+		if id == cmdPrevPane {
+			d = len(ls) - 1
+		}
+		pj.focus(t, ls[(i+d)%len(ls)])
 	case cmdPaneLeft:
 		pj.focus(t, neighbor(t.root, t.focus, -1, 0))
 	case cmdPaneRight:
@@ -297,6 +362,10 @@ func (pj *jumper) command(id string) {
 	case cmdPaneDown:
 		pj.focus(t, neighbor(t.root, t.focus, 0, 1))
 	}
+	pj.reportErr(err)
+}
+
+func (pj *jumper) reportErr(err error) {
 	if err != nil {
 		pj.win.SetTitle(fmt.Sprint("PuddleJumper: ", err))
 	}
@@ -304,13 +373,14 @@ func (pj *jumper) command(id string) {
 
 func (pj *jumper) run() {
 	pj.win.SetShortcuts(shortcuts)
-	for len(pj.tabs) > 0 {
+	for {
 		pj.win.Show(pj.view())
 		if pj.focusTo != "" {
 			pj.win.Focus(pj.focusTo) // after Show: the pane may be new
 			pj.focusTo = ""
 		}
 		pj.setTitle()
+		pj.saveSession()
 		var ev zp.Event
 		select {
 		case f := <-pj.posts:
@@ -323,80 +393,107 @@ func (pj *jumper) run() {
 			}
 			ev = e
 		}
-		if pj.prefsEvent(ev) {
+		if pj.prefsEvent(ev) || pj.spaceEvent(ev) {
 			continue
 		}
-		switch e := ev.(type) {
-		case zp.ShortcutPressed:
-			pj.command(e.ID)
-		case zp.Click:
-			switch {
-			case e.ID == "new":
-				pj.command(cmdNewTab)
-			case e.ID == "settings":
-				pj.command(cmdSettings)
-			case e.ID == "new.menu":
-				pj.profileMenu = !pj.profileMenu
-			case strings.HasPrefix(e.ID, "profile."):
-				pj.profileMenu = false
-				if err := pj.newTab(strings.TrimPrefix(e.ID, "profile.")); err != nil {
-					pj.win.SetTitle(fmt.Sprint("PuddleJumper: ", err))
-				}
-			case e.ID == "paste.ok", e.ID == "paste", e.ID == "paste.cancel":
-				if pp := pj.paste; pp != nil && e.ID == "paste.ok" {
-					if _, p := pj.paneOf(pp.pane); p != nil {
-						p.term.Paste(pp.text)
-					}
-				}
-				pj.paste = nil
-				if t := pj.current(); t != nil {
-					pj.focus(t, t.focus) // back from the dialog
-				}
-			case strings.HasSuffix(e.ID, ".close-tab"):
-				pj.closeTab(pj.tabOf(e.ID))
-			case strings.HasSuffix(e.ID, ".card"):
-				pj.show(pj.tabOf(e.ID))
-			case strings.HasSuffix(e.ID, ".split-right"), strings.HasSuffix(e.ID, ".split-down"), strings.HasSuffix(e.ID, ".close"):
-				if ti, p := pj.paneOf(e.ID); p != nil && ti == pj.active {
-					pj.focus(pj.tabs[ti], p)
-					_, what, _ := strings.Cut(e.ID, ".")
-					pj.command(map[string]string{"split-right": cmdSplitRight, "split-down": cmdSplitDown, "close": cmdClosePane}[what])
+		pj.handle(ev)
+	}
+}
+
+func (pj *jumper) handle(ev zp.Event) {
+	switch e := ev.(type) {
+	case zp.ShortcutPressed:
+		pj.command(e.ID)
+	case zp.Click:
+		switch {
+		case e.ID == "new":
+			pj.command(cmdNewTab)
+		case e.ID == "settings":
+			pj.command(cmdSettings)
+		case e.ID == "new.menu":
+			pj.profileMenu = !pj.profileMenu
+		case strings.HasPrefix(e.ID, "profile."):
+			pj.profileMenu = false
+			pj.reportErr(pj.newTab(strings.TrimPrefix(e.ID, "profile.")))
+		case e.ID == "paste.ok", e.ID == "paste", e.ID == "paste.cancel":
+			if pp := pj.paste; pp != nil && e.ID == "paste.ok" {
+				if _, _, p := pj.paneOf(pp.pane); p != nil {
+					p.term.Paste(pp.text)
 				}
 			}
-		case zp.FocusMoved:
-			if ti, p := pj.paneOf(e.ID); p != nil && p.leaf() && ti == pj.active {
-				pj.tabs[ti].focus = p
+			pj.paste = nil
+			pj.refocus()
+		case strings.HasSuffix(e.ID, ".close-tab"):
+			if w, i := pj.tabOf(e.ID); w != nil {
+				pj.closeTab(w.tabs[i])
 			}
-		case zp.Dismiss:
-			if e.ID == "new.menu" {
-				pj.profileMenu = false
+		case strings.HasSuffix(e.ID, ".card"):
+			if w, i := pj.tabOf(e.ID); w == pj.space() {
+				pj.show(i)
 			}
-		case zp.TerminalPaste:
-			pj.paste = &pendingPaste{pane: e.ID, text: e.Text}
-		case zp.SplitChanged:
-			if _, p := pj.paneOf(e.ID); p != nil {
-				p.ratio = e.Ratio
+		case strings.HasSuffix(e.ID, ".split-right"), strings.HasSuffix(e.ID, ".split-down"), strings.HasSuffix(e.ID, ".close"):
+			if _, t, p := pj.paneOf(e.ID); p != nil && t == pj.current() {
+				pj.focus(t, p)
+				_, what, _ := strings.Cut(e.ID, ".")
+				pj.command(map[string]string{"split-right": cmdSplitRight, "split-down": cmdSplitDown, "close": cmdClosePane}[what])
 			}
-		case zp.TerminalTitle:
-			if _, p := pj.paneOf(e.ID); p != nil {
-				p.title = e.Title
-			}
-		case zp.TerminalCwd:
-			if _, p := pj.paneOf(e.ID); p != nil {
-				p.cwd = e.Dir
-			}
-		case zp.TerminalBell:
-			if ti, _ := pj.paneOf(e.ID); ti >= 0 && ti != pj.active {
-				pj.win.RequestAttention()
-			}
-		case zp.TerminalExited:
-			if ti, p := pj.paneOf(e.ID); p != nil {
-				pj.closePane(ti, p)
-			}
-		case zp.CloseRequest:
-			pj.saveSettings()
-			pj.win.Close()
 		}
+	case zp.FocusMoved:
+		if _, t, p := pj.paneOf(e.ID); p != nil && p.leaf() && t == pj.current() {
+			t.focus = p
+		}
+	case zp.Dismiss:
+		if e.ID == "new.menu" {
+			pj.profileMenu = false
+		}
+	case zp.TerminalPaste:
+		pj.paste = &pendingPaste{pane: e.ID, text: e.Text}
+	case zp.SplitChanged:
+		if _, _, p := pj.paneOf(e.ID); p != nil {
+			p.ratio = e.Ratio
+		}
+	case zp.TerminalTitle:
+		if _, _, p := pj.paneOf(e.ID); p != nil {
+			p.title = e.Title
+		}
+	case zp.TerminalCwd:
+		if _, _, p := pj.paneOf(e.ID); p != nil {
+			p.cwd = e.Dir
+		}
+	case zp.TerminalActivity:
+		pj.unseen(e.ID)
+	case zp.TerminalBell:
+		if _, t, _ := pj.paneOf(e.ID); t != nil && t != pj.current() {
+			pj.unseen(e.ID)
+			pj.win.RequestAttention()
+		}
+	case zp.TerminalExited:
+		if _, t, p := pj.paneOf(e.ID); p != nil {
+			pj.closePane(t, p)
+		}
+	case zp.CloseRequest:
+		pj.saveSettings()
+		pj.win.Close()
+	}
+}
+
+// unseen marks output in a terminal that isn't shown: on its tab's card,
+// and on its workspace if that isn't shown either.
+func (pj *jumper) unseen(id string) {
+	w, t, _ := pj.paneOf(id)
+	if t == nil || t == pj.current() {
+		return
+	}
+	t.unseen = true
+	if w != pj.space() {
+		w.unseen = true
+	}
+}
+
+// refocus gives the keyboard back to the focused pane, after a dialog.
+func (pj *jumper) refocus() {
+	if t := pj.current(); t != nil {
+		pj.focus(t, t.focus)
 	}
 }
 
@@ -405,6 +502,9 @@ func (pj *jumper) setTitle() {
 	title := "PuddleJumper"
 	if p := pj.focused(); p != nil && p.title != "" {
 		title = p.title + " — PuddleJumper"
+	}
+	if len(pj.spaces) > 1 {
+		title += " · " + pj.space().name
 	}
 	if title != pj.title {
 		pj.title = title
