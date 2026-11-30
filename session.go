@@ -81,12 +81,13 @@ type sessionTab struct {
 // sessionNode is a pane: a terminal (Dir, Profile), or a split of Panes
 // ("right": side by side; "down": stacked) with their Sizes.
 type sessionNode struct {
-	Active  *int          `json:"active,omitempty"` // the layout's root: the focused terminal, in order
-	Dir     string        `json:"dir,omitempty"`
-	Profile string        `json:"profile,omitempty"`
-	Split   string        `json:"split,omitempty"`
-	Sizes   []float64     `json:"sizes,omitempty"`
-	Panes   []sessionNode `json:"panes,omitempty"`
+	Active  *int           `json:"active,omitempty"` // the layout's root: the focused terminal, in order
+	Dir     string         `json:"dir,omitempty"`
+	Profile string         `json:"profile,omitempty"`
+	Split   string         `json:"split,omitempty"`
+	Sizes   []float64      `json:"sizes,omitempty"`
+	Panes   []sessionNode  `json:"panes,omitempty"`
+	Resume  *sessionResume `json:"resume,omitempty"` // a terminal's program to start again
 }
 
 func sessionPath() (string, error) {
@@ -118,7 +119,7 @@ func (pj *jumper) session() sessionFile {
 				}
 				continue
 			}
-			n := saveNode(t.root)
+			n := pj.saveNode(t.root)
 			active := max(0, indexOf(t.root.leaves(), t.focus))
 			n.Active = &active
 			ss.Tabs = append(ss.Tabs, sessionTab{Title: t.name, Layout: &n})
@@ -137,9 +138,9 @@ func indexOf(ps []*pane, p *pane) int {
 	return -1
 }
 
-func saveNode(p *pane) sessionNode {
+func (pj *jumper) saveNode(p *pane) sessionNode {
 	if p.leaf() {
-		return sessionNode{Dir: dirOf(p), Profile: p.profile}
+		return sessionNode{Dir: dirOf(p), Profile: p.profile, Resume: pj.savedResume(p)}
 	}
 	split := "right"
 	if p.vertical {
@@ -147,7 +148,7 @@ func saveNode(p *pane) sessionNode {
 	}
 	return sessionNode{Split: split,
 		Sizes: []float64{float64(round3(p.ratio)), float64(round3(1 - p.ratio))},
-		Panes: []sessionNode{saveNode(p.a), saveNode(p.b)}}
+		Panes: []sessionNode{pj.saveNode(p.a), pj.saveNode(p.b)}}
 }
 
 func round3(f float32) float32 { return float32(int(f*1000+0.5)) / 1000 }
@@ -253,6 +254,11 @@ func (pj *jumper) restoreSession() bool {
 	if from != "" {
 		log.Printf("puddle-jumper: reopening PuddleJumper's workspaces from %s", from)
 	}
+	if pj.resumeAllowed() {
+		// Helper files left from before go, and the rules are read afresh.
+		clearResumeFiles()
+		pj.resumeRules(true)
+	}
 	for _, ss := range s.Workspaces {
 		w := &workspace{id: ss.ID, name: ss.Name, colour: ss.Colour, root: ss.Root}
 		if w.id == "" {
@@ -312,6 +318,7 @@ func (pj *jumper) restoreNode(n sessionNode) *pane {
 			log.Printf("puddle-jumper: reopening a pane: %v", err)
 			return nil
 		}
+		pj.restoreResume(p, n.Resume)
 		return p
 	case 1:
 		return pj.restoreNode(n.Panes[0])

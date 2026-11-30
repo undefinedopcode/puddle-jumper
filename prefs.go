@@ -424,6 +424,8 @@ func (pj *jumper) windowPage() *zp.El {
 		),
 		pj.section("Startup",
 			pj.field("Reopen workspaces and tabs", "Each pane starts a fresh shell where it was.", zp.Switch(t, "set.reopen", "", s.Reopen)),
+			pj.field("Start programs again that said how", "Claude Code, Codex and OpenCode come back where they were, as can others the rules in resume-rules.json trust. Never as root.",
+				disable(zp.Switch(t, "set.resume", "", s.ResumePrograms), !s.Reopen)),
 		),
 		pj.section("Quitting",
 			pj.field("Ask while programs run", "Before quitting, or closing a workspace, with programs running in its terminals.",
@@ -636,6 +638,8 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			pj.change(func(s *Settings) { s.ConfirmClose = e.On })
 		case "set.reopen":
 			pj.change(func(s *Settings) { s.Reopen = e.On })
+		case "set.resume":
+			pj.change(func(s *Settings) { s.ResumePrograms = e.On })
 		case "set.confirm":
 			pj.change(func(s *Settings) { s.ConfirmPaste = e.On })
 		case "set.trim":

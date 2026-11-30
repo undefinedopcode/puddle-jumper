@@ -13,6 +13,9 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "--resume-helper" {
+		os.Exit(runResumeHelper(os.Args[2])) // before anything: it becomes the program
+	}
 	font := flag.String("font", "", "terminal font family (default: the settings')")
 	size := flag.Float64("size", 0, "terminal font size (default: the settings')")
 	tabs := flag.Int("tabs", 1, "tabs to open")

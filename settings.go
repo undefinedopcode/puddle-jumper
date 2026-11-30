@@ -39,11 +39,13 @@ type Settings struct {
 	TintBlocked  bool `json:"tintBlockedTabs"`     // tint the tabs waiting on you
 	FloatBlocked bool `json:"floatBlockedTabs"`    // and move them to the front until answered
 
-	Reopen       bool `json:"reopen"` // the last session's workspaces and tabs, at startup
-	ConfirmClose bool `json:"confirmCloseWithRunningProcesses"`
-	FrameColours bool `json:"frameFollowsScheme"` // the window frame in the terminal scheme's colours
-	ConfirmPaste bool `json:"confirmMultilinePaste"`
-	TrimPaste    bool `json:"trimPaste"`
+	Reopen bool `json:"reopen"` // the last session's workspaces and tabs, at startup
+	// Programs that said how (OSC 7577) start again when they're reopened.
+	ResumePrograms bool `json:"resumePrograms"`
+	ConfirmClose   bool `json:"confirmCloseWithRunningProcesses"`
+	FrameColours   bool `json:"frameFollowsScheme"` // the window frame in the terminal scheme's colours
+	ConfirmPaste   bool `json:"confirmMultilinePaste"`
+	TrimPaste      bool `json:"trimPaste"`
 
 	SidebarWidth float32 `json:"sidebarWidth"`
 	TabLayout    string  `json:"tabLayout"`      // thumbnails (the sidebar) or standard (a strip)
@@ -80,7 +82,7 @@ func defaultSettings() *Settings {
 		CursorShape: "block", ScrollbarAt: "right", QuietAfter: 10,
 		NotifyStatus: true, TintBlocked: true, FloatBlocked: true,
 		Italic: true, MarginFollows: true, QuietFocus: true,
-		ConfirmPaste: true, SidebarWidth: 220, Reopen: true, ConfirmClose: true, FrameColours: true,
+		ConfirmPaste: true, SidebarWidth: 220, Reopen: true, ResumePrograms: true, ConfirmClose: true, FrameColours: true,
 	}
 	s.Window.Width, s.Window.Height = 1100, 680
 	return s

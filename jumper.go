@@ -69,9 +69,12 @@ type jumper struct {
 	shotGen    int
 
 	termMenuOpen *termMenu // a terminal's right-click menu (termmenu.go)
-	saved        string    // the session as last written
-	winW         float32   // the window's content size, logical px (Resize)
-	winH         float32
+
+	rules       rulesCache // program resume's trust rules (resume.go)
+	resumeOrder uint64
+	saved       string  // the session as last written
+	winW        float32 // the window's content size, logical px (Resize)
+	winH        float32
 }
 
 // pendingPaste is a paste held back for the user to confirm.
@@ -614,6 +617,8 @@ func (pj *jumper) handle(ev zp.Event) {
 		pj.winFocused = e.Focused
 	case zp.TerminalActivity:
 		pj.unseen(e.ID)
+	case zp.TerminalResume:
+		pj.resumeReported(e)
 	case zp.TerminalSilence: // output stopped: a build finished
 		pj.unseen(e.ID)
 	case zp.TerminalStatus:

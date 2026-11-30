@@ -1,6 +1,8 @@
 package main
 
 import (
+	"time"
+
 	zp "github.com/undefinedopcode/zeropoint"
 	"github.com/undefinedopcode/zeropoint/ghostty"
 )
@@ -27,6 +29,12 @@ type pane struct {
 	title     string
 	cwd       string
 	finding   *paneFind // its find bar, open
+
+	// Program resume (resume.go): its processes' reports, by pid, and what
+	// it saves to start again, as last checked.
+	resumes     map[int]*resumeRecord
+	resumeSaved *sessionResume
+	resumeAt    time.Time
 
 	// A split: a takes ratio of the space.
 	vertical bool
