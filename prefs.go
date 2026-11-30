@@ -231,7 +231,7 @@ func (pj *jumper) coloursPage() *zp.El {
 			continue
 		}
 		cs := pj.galleryScheme(name).WithMinContrast(s.MinContrast) // as the terminals will show it
-		cards = append(cards, zp.SchemeCard(t, "set.scheme."+name, cs, name == s.Scheme).W(zp.Px(176)).Tooltip(name))
+		cards = append(cards, zp.SchemeCard(t, "set.scheme."+name, cs, name == s.Scheme).MinW(zp.Px(0)).Tooltip(name))
 	}
 	if len(cards) == 0 {
 		cards = append(cards, zp.Text("No schemes match").Fg(t.TextDim).Padding(20, 0))
@@ -244,10 +244,13 @@ func (pj *jumper) coloursPage() *zp.El {
 		zp.Row(
 			zp.TextInput(t, "set.filter", p.filter).Placeholder("Filter schemes").W(zp.Px(220)),
 			zp.Spacer(),
-			zp.Text(s.Scheme).Bold(),
-			zp.Button(t, "set.scheme-edit", editLabel).Tooltip("Edit this scheme's colours"),
+			zp.Text("Using").Fg(t.TextDim),
+			zp.Text(s.Scheme).Bold().Ellipsis().Shrink(1).MinW(zp.Px(0)),
+			zp.Button(t, "set.scheme-edit", editLabel).Tooltip("Edit "+s.Scheme+"'s colours"),
 		).Align(zp.Center).Gap(10).Margin(4, 0, 8, 0),
-		zp.Row(cards...).Wrap().Gap(10).ID("set.gallery").Droppable(zp.DropFiles),
+		// Three columns sharing the page's width (the dialog's is fixed),
+		// so the gallery's edges line up with the row above.
+		zp.Grid([]zp.Track{zp.Fr(1), zp.Fr(1), zp.Fr(1)}, cards...).Gap(10).ID("set.gallery").Droppable(zp.DropFiles),
 		zp.Text("System follows the desktop's colours. Your own schemes are edited in place; others are copied first. "+
 			"Drop a Ghostty theme or a Konsole scheme on the gallery to import it, or give its path:").
 			Size(t.FontSize-1).Fg(t.TextDim).Margin(8, 0, 4, 0),
