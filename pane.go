@@ -26,6 +26,7 @@ type pane struct {
 	startDir  string     // where it started
 	title     string
 	cwd       string
+	finding   *paneFind // its find bar, open
 
 	// A split: a takes ratio of the space.
 	vertical bool

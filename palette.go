@@ -55,6 +55,7 @@ func (pj *jumper) palEntries() []palEntry {
 	cmd(cmdSplitRight, "Split Right", "Pane", "vertical new")
 	cmd(cmdSplitDown, "Split Down", "Pane", "horizontal new")
 	cmd(cmdClosePane, "Close Pane", "Pane", "")
+	cmd(cmdFind, "Find…", "Pane", "search look for")
 	cmd(cmdNextPane, "Next Pane", "Pane", "focus")
 	cmd(cmdPrevPane, "Previous Pane", "Pane", "focus")
 

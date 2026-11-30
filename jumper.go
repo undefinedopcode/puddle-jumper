@@ -106,6 +106,7 @@ const (
 	cmdNextSpace  = "next-workspace"
 	cmdPrevSpace  = "prev-workspace"
 	cmdPalette    = "palette"
+	cmdFind       = "find"
 )
 
 // post runs f on run's goroutine, which owns the app's state.
@@ -140,6 +141,7 @@ var shortcuts = []zp.Shortcut{
 	{ID: cmdZoomOut, Key: '-', Mods: zp.ModCtrl},
 	{ID: cmdZoomReset, Key: '0', Mods: zp.ModCtrl},
 	{ID: cmdToggleSidebar, Key: 'b', Mods: zp.ModCtrl | zp.ModShift},
+	{ID: cmdFind, Key: 'f', Mods: zp.ModCtrl | zp.ModShift},
 }
 
 func (pj *jumper) id(prefix string) string {
@@ -443,6 +445,8 @@ func (pj *jumper) command(id string) {
 		err = pj.split(true)
 	case cmdClosePane:
 		pj.closePane(t, t.focus)
+	case cmdFind:
+		pj.openFind(t)
 	case cmdNextPane, cmdPrevPane:
 		ls := t.root.leaves()
 		i := slices.Index(ls, t.focus)
@@ -494,7 +498,7 @@ func (pj *jumper) run() {
 			}
 			ev = e
 		}
-		if pj.menuEvent(ev) || pj.tmuxCloseEvent(ev) || pj.tmuxDragEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
+		if pj.menuEvent(ev) || pj.findEvent(ev) || pj.tmuxCloseEvent(ev) || pj.tmuxDragEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
 			continue
 		}
 		pj.handle(ev)

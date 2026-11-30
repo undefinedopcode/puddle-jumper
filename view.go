@@ -239,9 +239,15 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 		pad := pj.settings.Padding
 		term.Padding(pad*0.75, pad+2+x[0], pad*0.75+x[1], pad+2)
 	}
+	// Always in a stack, the find bar over it when open: the terminal
+	// keeps its place in the tree either way.
+	over := zp.Stack(term).Grow(1)
+	if p.finding != nil {
+		over = zp.Stack(term, pj.findBar(t, p)).Grow(1)
+	}
 	pane := zp.Col(
 		strip,
-		term,
+		over,
 	).Class("pane").Grow(1).Padding(0, 4, 4, 4).
 		Bg(t.Surface).Radius(10).Border(1, border)
 	if focused {

@@ -11,7 +11,8 @@ import (
 // puts it in a bar of its own when the compositor draws the frame): New
 // Tab with a profile menu, Close Tab, the splits, Copy and Paste, the
 // zoom with the size between, and at the far end what needs you (the
-// inbox) and Settings. Find and screenshots join it when they exist.
+// inbox) and Settings; Find beside Copy and Paste. Screenshots join it
+// when they exist.
 
 var (
 	iconNew      = lucide("plus")
@@ -53,7 +54,7 @@ func (pj *jumper) toolbar(t *zp.Theme) *zp.El {
 		profiles = append(profiles, zp.MenuItem(pj.theme, "profile."+p.ID, label, ""))
 	}
 	none := pj.current() == nil
-	size := zp.Row(zp.Text(fmt.Sprintf("%g pt", pj.settings.FontSize)).Size(t.FontSize-1)).ID("tb.zoom-reset").
+	size := zp.Row(zp.Text(fmt.Sprintf("%g pt", pj.settings.FontSize)).Size(t.FontSize-1).NoWrap()).ID("tb.zoom-reset").Shrink(0).
 		H(zp.Px(24)).Padding(0, 6).Align(zp.Center).Radius(t.ControlRadius).Fg(t.TextDim).Cursor(zp.CursorPointer).
 		Transition(t.Transition).Hover(func(s *zp.Style) { s.Background, s.Foreground = t.Hover, t.Text }).
 		Tooltip("Reset zoom (" + keysOf(cmdZoomReset) + ")")
@@ -72,6 +73,7 @@ func (pj *jumper) toolbar(t *zp.Theme) *zp.El {
 		sep(),
 		disable(zp.IconButton(t, "tb.copy", iconCopy).Tooltip("Copy (Ctrl+Shift+C)"), none),
 		disable(zp.IconButton(t, "tb.paste", iconPaste).Tooltip("Paste (Ctrl+Shift+V)"), none),
+		disable(button("find", iconFind, "Find", cmdFind), none),
 		sep(),
 		button("zoom-out", iconZoomOut, "Zoom out", cmdZoomOut),
 		size,
@@ -97,7 +99,7 @@ func (pj *jumper) toolbarEvent(ev zp.Event) bool {
 		cmd, ok := map[string]string{
 			"tb.close-tab": cmdCloseTab, "tb.split-right": cmdSplitRight, "tb.split-down": cmdSplitDown,
 			"tb.zoom-out": cmdZoomOut, "tb.zoom-in": cmdZoomIn, "tb.zoom-reset": cmdZoomReset,
-			"tb.settings": cmdSettings, "tb.sidebar": cmdToggleSidebar,
+			"tb.settings": cmdSettings, "tb.sidebar": cmdToggleSidebar, "tb.find": cmdFind,
 		}[e.ID]
 		switch {
 		case ok:
