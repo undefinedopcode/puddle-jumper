@@ -24,6 +24,9 @@ var (
 	iconZoomOut  = lucide("zoom-out")
 	iconSettings = lucide("settings")
 	iconBell     = lucide("bell")
+	iconPalette  = lucide("palette")
+	iconWindow   = lucide("app-window")
+	iconProfiles = lucide("users")
 )
 
 // toolbar is the title bar's buttons, in t: the frame's theme.

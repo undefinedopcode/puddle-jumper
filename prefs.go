@@ -17,10 +17,12 @@ import (
 
 type prefsState struct {
 	open    bool
-	page    string // "appearance", "terminal", "profiles"
+	page    string // "appearance", "colours", "terminal", "window", "profiles"
 	profile string // the profile being edited
 	fonts   []string
-	dirty   bool // file has changes not written yet
+	dirty   bool                      // file has changes not written yet
+	filter  string                    // the scheme gallery's
+	gallery map[string]zp.ColorScheme // its schemes, loaded once a dialog
 	// The arguments field as typed (it isn't re-quoted under the caret).
 	args, argsFor string
 }
@@ -79,6 +81,7 @@ func (pj *jumper) openPrefs() {
 
 func (pj *jumper) closePrefs() {
 	pj.prefs.open = false
+	pj.prefs.gallery = nil // schemes may be added before it opens again
 	pj.saveSettings()
 	if t := pj.current(); t != nil {
 		pj.focus(t, t.focus)
@@ -113,13 +116,22 @@ func monospaceFonts() []string {
 func (pj *jumper) prefsView() *zp.El {
 	t := pj.theme
 	p := &pj.prefs
+	item := func(key, label string, icon *zp.IconImage) *zp.El {
+		return zp.Row(zp.Icon(icon, 16).Fg(t.TextDim), zp.Text(label)).Key(key).Gap(10).Align(zp.Center).Padding(7, 10)
+	}
 	nav := zp.ListView(t, "set.page", p.page,
-		zp.Text("Appearance").Key("appearance").Padding(6, 10),
-		zp.Text("Terminal").Key("terminal").Padding(6, 10),
-		zp.Text("Profiles").Key("profiles").Padding(6, 10),
-	).W(zp.Px(150)).Shrink(0)
+		item("appearance", "Appearance", iconLocal),
+		item("colours", "Colours", iconPalette),
+		item("terminal", "Terminal", iconSettings),
+		item("window", "Tabs & Window", iconWindow),
+		item("profiles", "Profiles", iconProfiles),
+	).W(zp.Px(180)).Shrink(0)
 	var page *zp.El
 	switch p.page {
+	case "colours":
+		page = pj.coloursPage()
+	case "window":
+		page = pj.windowPage()
 	case "terminal":
 		page = pj.terminalPage()
 	case "profiles":
@@ -131,7 +143,7 @@ func (pj *jumper) prefsView() *zp.El {
 		zp.Row(zp.Text("Settings").Bold().Size(t.FontSize+3), zp.Spacer(),
 			zp.IconButton(t, "set.close", zp.IconClose).Tooltip("Close (Escape)")).Align(zp.Center),
 		zp.Row(nav, zp.Scroll(page.Padding(0, 14, 0, 4)).Grow(1)).Gap(16).Grow(1).MinH(zp.Px(0)),
-	).Gap(14).W(zp.Px(780)).H(zp.Px(540))
+	).Gap(14).W(zp.Px(880)).H(zp.Px(600))
 	return zp.Modal(t, "set", p.open, body)
 }
 
@@ -184,56 +196,118 @@ func (pj *jumper) appearancePage() *zp.El {
 	t := pj.theme
 	s := pj.file
 	return zp.Col(
-		pj.section("Text",
-			pj.field("Font", "", zp.Select(t, "set.font", pj.fontOptions(s.Font, ""), s.Font).W(zp.Px(240))),
+		pj.section("Font",
+			pj.field("Family", "", zp.Select(t, "set.font", pj.fontOptions(s.Font, ""), s.Font).W(zp.Px(240))),
 			pj.field("Size", "", zp.NumberInput(t, "set.size", float64(s.FontSize), 6, 48, 0.5).Suffix("pt")),
 			pj.field("Line spacing", "The height of a line, in lines.", pj.slider("set.spacing", float64(s.LineSpacing), 0.8, 2, 0.05, "%.2f×")),
+		),
+		pj.section("Rendering",
 			pj.field("Bold text in bright colors", "As older terminals drew it.", zp.Switch(t, "set.bold", "", s.BoldBright)),
 		),
-		pj.section("Colors",
-			pj.field("Color scheme", "", zp.Select(t, "set.scheme", pj.schemeOptions(""), s.Scheme).W(zp.Px(240))),
+		pj.section("Panes",
+			pj.field("Padding", "Around a terminal's text.", zp.NumberInput(t, "set.padding", float64(s.Padding), 0, 32, 1).Suffix("px")),
+			pj.field("Gap", "Between split panes, and round them.", zp.NumberInput(t, "set.gap", float64(s.PaneGap), 2, 32, 1).Suffix("px")),
+		),
+	)
+}
+
+// coloursPage is the scheme gallery, each scheme a card in its own
+// colours (filtered as you type), and readability.
+func (pj *jumper) coloursPage() *zp.El {
+	t := pj.theme
+	s := pj.file
+	p := &pj.prefs
+	words := strings.Fields(strings.ToLower(p.filter))
+	var cards []*zp.El
+	for _, name := range append([]string{"System"}, schemeNames()...) {
+		ok := true
+		for _, w := range words {
+			ok = ok && strings.Contains(strings.ToLower(name), w)
+		}
+		if !ok {
+			continue
+		}
+		cs := pj.galleryScheme(name)
+		cards = append(cards, zp.SchemeCard(t, "set.scheme."+name, cs, name == s.Scheme).W(zp.Px(176)).Tooltip(name))
+	}
+	if len(cards) == 0 {
+		cards = append(cards, zp.Text("No schemes match").Fg(t.TextDim).Padding(20, 0))
+	}
+	return zp.Col(
+		zp.Row(
+			zp.TextInput(t, "set.filter", p.filter).Placeholder("Filter schemes").W(zp.Px(220)),
+			zp.Spacer(),
+			zp.Text(s.Scheme).Bold(),
+		).Align(zp.Center).Gap(10).Margin(4, 0, 8, 0),
+		zp.Row(cards...).Wrap().Gap(10),
+		zp.Text("System follows the desktop's colours.").Size(t.FontSize-1).Fg(t.TextDim).Margin(8, 0, 0, 0),
+		pj.section("Readability",
 			pj.field("Minimum contrast", "Lightens or darkens text too close to its background. 1 is off.",
 				pj.slider("set.contrast", s.MinContrast, 1, 7, 0.5, "%.1f:1")),
 			pj.field("Background opacity", "", pj.slider("set.opacity", float64(s.Opacity)*100, 30, 100, 5, "%.0f%%")),
+		),
+		pj.section("Window",
 			pj.field("Window frame in the scheme's colours", "The title bar and border too, not only the sidebar and panes.",
 				zp.Switch(t, "set.frame", "", s.FrameColours)),
 		),
-		pj.section("Layout",
-			pj.field("Padding", "Around a terminal's text.", zp.NumberInput(t, "set.padding", float64(s.Padding), 0, 32, 1).Suffix("px")),
-			pj.field("Gap between panes", "", zp.NumberInput(t, "set.gap", float64(s.PaneGap), 2, 32, 1).Suffix("px")),
-			pj.field("Cursor blinks", "", zp.Select(t, "set.blink", []zp.Option{
-				{Value: "program", Label: "As the program asks"}, {Value: "on", Label: "Always"}, {Value: "off", Label: "Never"},
-			}, s.CursorBlink)),
-		),
-		pj.section("Sidebar",
-			pj.field("Tabs", "", zp.Select(t, "set.tablayout", []zp.Option{
-				{Value: "thumbnails", Label: "In the sidebar"}, {Value: "standard", Label: "Along the top"},
-			}, s.TabLayout).W(zp.Px(170))),
-			pj.field("Compact cards", "A small thumbnail, the details beside it.", zp.Switch(t, "set.compact", "", s.Compact)),
-			pj.field("Group cards by", "Headers show when there's more than one group.", zp.Select(t, "set.groupby", groupBys, s.GroupBy).W(zp.Px(170))),
-			pj.field("Width", "", zp.NumberInput(t, "set.sidebarw", float64(s.SidebarWidth), 140, 600, 10).Suffix("px")),
-		),
 	)
+}
+
+// galleryScheme is a scheme for its gallery card, loaded once a dialog.
+func (pj *jumper) galleryScheme(name string) zp.ColorScheme {
+	p := &pj.prefs
+	if cs, ok := p.gallery[name]; ok {
+		return cs
+	}
+	if p.gallery == nil {
+		p.gallery = map[string]zp.ColorScheme{}
+	}
+	cs, _ := lookupScheme(name, pj.theme)
+	cs.Name = name
+	p.gallery[name] = cs
+	return cs
 }
 
 func (pj *jumper) terminalPage() *zp.El {
 	t := pj.theme
 	s := pj.file
 	return zp.Col(
-		pj.section("Startup",
-			pj.field("Reopen workspaces and tabs", "Each pane starts a fresh shell where it was.", zp.Switch(t, "set.reopen", "", s.Reopen)),
+		pj.section("Cursor",
+			pj.field("Blinking", "", zp.Select(t, "set.blink", []zp.Option{
+				{Value: "program", Label: "As the program asks"}, {Value: "on", Label: "Always"}, {Value: "off", Label: "Never"},
+			}, s.CursorBlink)),
 		),
-		pj.section("Closing",
-			pj.field("Ask while programs run", "Before quitting, or closing a workspace, with programs running in its terminals.",
-				zp.Switch(t, "set.confirmclose", "", s.ConfirmClose)),
-		),
-		pj.section("History",
-			pj.field("Scrollback", "Lines kept for each terminal (for new terminals).",
+		pj.section("Scrollback",
+			pj.field("Lines kept", "For each terminal (for new terminals).",
 				zp.NumberInput(t, "set.scrollback", float64(s.Scrollback), 1000, 1000000, 1000).Suffix("lines").W(zp.Px(170))),
 		),
 		pj.section("Pasting",
 			pj.field("Confirm pastes of several lines", "A shell may run each line as a command.", zp.Switch(t, "set.confirm", "", s.ConfirmPaste)),
 			pj.field("Drop the last newline", "So a pasted command waits for Enter.", zp.Switch(t, "set.trim", "", s.TrimPaste)),
+		),
+	)
+}
+
+// windowPage is Tabs & Window: the tab layout and cards, startup and
+// quitting.
+func (pj *jumper) windowPage() *zp.El {
+	t := pj.theme
+	s := pj.file
+	return zp.Col(
+		pj.section("Tabs",
+			pj.field("Layout", "", zp.Select(t, "set.tablayout", []zp.Option{
+				{Value: "standard", Label: "Along the top"}, {Value: "thumbnails", Label: "Thumbnail sidebar"},
+			}, s.TabLayout).W(zp.Px(170))),
+			pj.field("Compact cards", "A small thumbnail, the details beside it.", zp.Switch(t, "set.compact", "", s.Compact)),
+			pj.field("Group cards by", "Headers show when there's more than one group.", zp.Select(t, "set.groupby", groupBys, s.GroupBy).W(zp.Px(170))),
+			pj.field("Sidebar width", "", zp.NumberInput(t, "set.sidebarw", float64(s.SidebarWidth), 140, 600, 10).Suffix("px")),
+		),
+		pj.section("Startup",
+			pj.field("Reopen workspaces and tabs", "Each pane starts a fresh shell where it was.", zp.Switch(t, "set.reopen", "", s.Reopen)),
+		),
+		pj.section("Quitting",
+			pj.field("Ask while programs run", "Before quitting, or closing a workspace, with programs running in its terminals.",
+				zp.Switch(t, "set.confirmclose", "", s.ConfirmClose)),
 		),
 	)
 }
@@ -312,6 +386,10 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 	}
 	switch e := ev.(type) {
 	case zp.Click:
+		if name, ok := strings.CutPrefix(e.ID, "set.scheme."); ok {
+			pj.change(func(s *Settings) { s.Scheme = name })
+			return true
+		}
 		switch e.ID {
 		case "set", "set.close":
 			pj.closePrefs()
@@ -417,6 +495,8 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 		}
 	case zp.TextChanged:
 		switch e.ID {
+		case "set.filter":
+			p.filter = e.Text
 		case "set.p.name":
 			edit(func(pr *Profile) { pr.Name = e.Text })
 		case "set.p.shell":
