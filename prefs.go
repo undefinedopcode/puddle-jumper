@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -16,13 +18,14 @@ import (
 // command line's overrides); the file is written when the dialog closes.
 
 type prefsState struct {
-	open    bool
-	page    string // "appearance", "colours", "terminal", "window", "profiles"
-	profile string // the profile being edited
-	fonts   []string
-	dirty   bool                      // file has changes not written yet
-	filter  string                    // the scheme gallery's
-	gallery map[string]zp.ColorScheme // its schemes, loaded once a dialog
+	open       bool
+	page       string // "appearance", "colours", "terminal", "window", "profiles"
+	profile    string // the profile being edited
+	fonts      []string
+	dirty      bool                      // file has changes not written yet
+	filter     string                    // the scheme gallery's
+	importPath string                    // a scheme file to import, as typed
+	gallery    map[string]zp.ColorScheme // its schemes, loaded once a dialog
 	// The arguments field as typed (it isn't re-quoted under the caret).
 	args, argsFor string
 }
@@ -227,20 +230,31 @@ func (pj *jumper) coloursPage() *zp.El {
 		if !ok {
 			continue
 		}
-		cs := pj.galleryScheme(name)
+		cs := pj.galleryScheme(name).WithMinContrast(s.MinContrast) // as the terminals will show it
 		cards = append(cards, zp.SchemeCard(t, "set.scheme."+name, cs, name == s.Scheme).W(zp.Px(176)).Tooltip(name))
 	}
 	if len(cards) == 0 {
 		cards = append(cards, zp.Text("No schemes match").Fg(t.TextDim).Padding(20, 0))
+	}
+	editLabel := "Edit…"
+	if s.Scheme == "System" {
+		editLabel = "Edit a Copy…"
 	}
 	return zp.Col(
 		zp.Row(
 			zp.TextInput(t, "set.filter", p.filter).Placeholder("Filter schemes").W(zp.Px(220)),
 			zp.Spacer(),
 			zp.Text(s.Scheme).Bold(),
+			zp.Button(t, "set.scheme-edit", editLabel).Tooltip("Edit this scheme's colours"),
 		).Align(zp.Center).Gap(10).Margin(4, 0, 8, 0),
-		zp.Row(cards...).Wrap().Gap(10),
-		zp.Text("System follows the desktop's colours.").Size(t.FontSize-1).Fg(t.TextDim).Margin(8, 0, 0, 0),
+		zp.Row(cards...).Wrap().Gap(10).ID("set.gallery").Droppable(zp.DropFiles),
+		zp.Text("System follows the desktop's colours. Your own schemes are edited in place; others are copied first. "+
+			"Drop a Ghostty theme or a Konsole scheme on the gallery to import it, or give its path:").
+			Size(t.FontSize-1).Fg(t.TextDim).Margin(8, 0, 4, 0),
+		zp.Row(
+			zp.TextInput(t, "set.import-path", p.importPath).Placeholder("~/Downloads/theme").Grow(1),
+			disable(zp.Button(t, "set.import", "Import"), strings.TrimSpace(p.importPath) == ""),
+		).Gap(8).Align(zp.Center),
 		pj.section("Readability",
 			pj.field("Minimum contrast", "Lightens or darkens text too close to its background. 1 is off.",
 				pj.slider("set.contrast", s.MinContrast, 1, 7, 0.5, "%.1f:1")),
@@ -251,6 +265,23 @@ func (pj *jumper) coloursPage() *zp.El {
 				zp.Switch(t, "set.frame", "", s.FrameColours)),
 		),
 	)
+}
+
+// importSchemes imports scheme files and uses the last one imported.
+func (pj *jumper) importSchemes(paths []string) {
+	last := ""
+	for _, path := range paths {
+		name, err := importScheme(path)
+		if err != nil {
+			pj.reportErr(err)
+			continue
+		}
+		last = name
+	}
+	if last != "" {
+		pj.prefs.gallery = nil
+		pj.change(func(s *Settings) { s.Scheme = last })
+	}
 }
 
 // galleryScheme is a scheme for its gallery card, loaded once a dialog.
@@ -273,6 +304,9 @@ func (pj *jumper) terminalPage() *zp.El {
 	s := pj.file
 	return zp.Col(
 		pj.section("Cursor",
+			pj.field("Shape", "Programs may ask for another.", zp.Select(t, "set.shape", []zp.Option{
+				{Value: "block", Label: "Block"}, {Value: "underline", Label: "Underline"}, {Value: "bar", Label: "I-beam"},
+			}, s.CursorShape).W(zp.Px(170))),
 			pj.field("Blinking", "", zp.Select(t, "set.blink", []zp.Option{
 				{Value: "program", Label: "As the program asks"}, {Value: "on", Label: "Always"}, {Value: "off", Label: "Never"},
 			}, s.CursorBlink)),
@@ -280,6 +314,9 @@ func (pj *jumper) terminalPage() *zp.El {
 		pj.section("Scrollback",
 			pj.field("Lines kept", "For each terminal (for new terminals).",
 				zp.NumberInput(t, "set.scrollback", float64(s.Scrollback), 1000, 1000000, 1000).Suffix("lines").W(zp.Px(170))),
+			pj.field("Scrollbar", "", zp.Select(t, "set.scrollbar", []zp.Option{
+				{Value: "none", Label: "Hidden"}, {Value: "left", Label: "Left"}, {Value: "right", Label: "Right"},
+			}, s.ScrollbarAt).W(zp.Px(170))),
 		),
 		pj.section("Pasting",
 			pj.field("Confirm pastes of several lines", "A shell may run each line as a command.", zp.Switch(t, "set.confirm", "", s.ConfirmPaste)),
@@ -301,6 +338,11 @@ func (pj *jumper) windowPage() *zp.El {
 			pj.field("Compact cards", "A small thumbnail, the details beside it.", zp.Switch(t, "set.compact", "", s.Compact)),
 			pj.field("Group cards by", "Headers show when there's more than one group.", zp.Select(t, "set.groupby", groupBys, s.GroupBy).W(zp.Px(170))),
 			pj.field("Sidebar width", "", zp.NumberInput(t, "set.sidebarw", float64(s.SidebarWidth), 140, 600, 10).Suffix("px")),
+		),
+		pj.section("Watch a Terminal",
+			pj.field("Silence", "Mark a tab when its output stops: a handy \"build finished\" cue. Output in a tab you aren't looking at marks it anyway.",
+				zp.Row(disable(zp.NumberInput(t, "set.quietafter", float64(s.QuietAfter), 1, 3600, 1).Suffix("s"), !s.WatchQuiet),
+					zp.Switch(t, "set.watchquiet", "", s.WatchQuiet)).Gap(10).Align(zp.Center)),
 		),
 		pj.section("Startup",
 			pj.field("Reopen workspaces and tabs", "Each pane starts a fresh shell where it was.", zp.Switch(t, "set.reopen", "", s.Reopen)),
@@ -385,12 +427,26 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 		return &v
 	}
 	switch e := ev.(type) {
+	case zp.Dropped:
+		if e.ID != "set.gallery" {
+			return false
+		}
+		pj.importSchemes(e.Files)
 	case zp.Click:
 		if name, ok := strings.CutPrefix(e.ID, "set.scheme."); ok {
 			pj.change(func(s *Settings) { s.Scheme = name })
 			return true
 		}
 		switch e.ID {
+		case "set.scheme-edit":
+			pj.editScheme(pj.file.Scheme)
+		case "set.import":
+			path := strings.TrimSpace(p.importPath)
+			if home, err := os.UserHomeDir(); err == nil && strings.HasPrefix(path, "~/") {
+				path = filepath.Join(home, path[2:])
+			}
+			pj.importSchemes([]string{path})
+			p.importPath = ""
 		case "set", "set.close":
 			pj.closePrefs()
 		case "set.profile.add", "set.profile.copy":
@@ -429,6 +485,10 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			pj.change(func(s *Settings) { s.Scheme = e.Value })
 		case "set.blink":
 			pj.change(func(s *Settings) { s.CursorBlink = e.Value })
+		case "set.shape":
+			pj.change(func(s *Settings) { s.CursorShape = e.Value })
+		case "set.scrollbar":
+			pj.change(func(s *Settings) { s.ScrollbarAt = e.Value })
 		case "set.tablayout":
 			pj.change(func(s *Settings) { s.TabLayout = e.Value })
 		case "set.groupby":
@@ -457,6 +517,8 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			pj.change(func(s *Settings) { s.PaneGap = float32(v) })
 		case "set.scrollback":
 			pj.change(func(s *Settings) { s.Scrollback = int(v) })
+		case "set.quietafter":
+			pj.change(func(s *Settings) { s.QuietAfter = int(v) })
 		case "set.sidebarw":
 			pj.change(func(s *Settings) { s.SidebarWidth = float32(v) })
 		case "set.p.size":
@@ -476,6 +538,8 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			pj.change(func(s *Settings) { s.BoldBright = e.On })
 		case "set.frame":
 			pj.change(func(s *Settings) { s.FrameColours = e.On })
+		case "set.watchquiet":
+			pj.change(func(s *Settings) { s.WatchQuiet = e.On })
 		case "set.compact":
 			pj.change(func(s *Settings) { s.Compact = e.On })
 		case "set.confirmclose":
@@ -497,6 +561,8 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 		switch e.ID {
 		case "set.filter":
 			p.filter = e.Text
+		case "set.import-path":
+			p.importPath = e.Text
 		case "set.p.name":
 			edit(func(pr *Profile) { pr.Name = e.Text })
 		case "set.p.shell":

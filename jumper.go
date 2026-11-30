@@ -36,6 +36,7 @@ type jumper struct {
 	inboxOpen    bool                 // the toolbar's bell menu
 	collapsed    map[string]bool      // the sidebar's folded groups, by key
 	chromes      map[string]*zp.Theme // profiles' schemes' chrome, built as views need it
+	schemeEdit   *schemeDraft         // the scheme editor, open
 	stripMenu    bool                 // the tab strip's list of every tab
 	ct           *zp.Theme            // the sidebar's and panes': the app scheme's colours (chrome)
 	quitting     []running            // asking before quitting with these running
@@ -444,7 +445,7 @@ func (pj *jumper) run() {
 			}
 			ev = e
 		}
-		if pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
+		if pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
 			continue
 		}
 		pj.handle(ev)
@@ -526,6 +527,8 @@ func (pj *jumper) handle(ev zp.Event) {
 			p.cwd = e.Dir
 		}
 	case zp.TerminalActivity:
+		pj.unseen(e.ID)
+	case zp.TerminalSilence: // output stopped: a build finished
 		pj.unseen(e.ID)
 	case zp.TerminalStatus:
 		if _, _, p := pj.paneOf(e.ID); p != nil {

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	zp "github.com/undefinedopcode/zeropoint"
 )
@@ -70,7 +71,7 @@ func (pj *jumper) view() *zp.El {
 		body.Grow(1).MinH(zp.Px(0)),
 		pj.statusBar(ct),
 	).Grow(1).Bg(ct.Window).Fg(ct.Text)
-	root := zp.Stack(main, pj.prefsView(), pj.spaceDialog(), pj.closeSpaceBox(), pj.renameDialog(), pj.paletteView(), pj.quitBox(), pj.pasteBox()).Grow(1)
+	root := zp.Stack(main, pj.prefsView(), pj.schemeEditor(), pj.spaceDialog(), pj.closeSpaceBox(), pj.renameDialog(), pj.paletteView(), pj.quitBox(), pj.pasteBox()).Grow(1)
 	ft := t // the frame's: the toolbar sits in it
 	if pj.settings.FrameColours {
 		root.FrameTheme(ct)
@@ -166,6 +167,17 @@ func (pj *jumper) scheme(name string) zp.ColorScheme {
 	return cs
 }
 
+var cursorShapes = map[string]zp.TermCursorStyle{"block": zp.TermCursorBlock, "underline": zp.TermCursorUnderline, "bar": zp.TermCursorBar}
+var scrollbars = map[string]zp.TermBar{"right": zp.TermBarRight, "left": zp.TermBarLeft, "none": zp.TermBarHidden}
+
+// quiet is how long output must stop to mark a tab (0: not watched).
+func (pj *jumper) quiet() time.Duration {
+	if !pj.settings.WatchQuiet {
+		return 0
+	}
+	return time.Duration(pj.settings.QuietAfter) * time.Second
+}
+
 var blinks = map[string]zp.TermBlink{"program": zp.TermBlinkProgram, "on": zp.TermBlinkOn, "off": zp.TermBlinkOff}
 
 // paneView is a pane: a split's two, or a terminal in a card.
@@ -250,6 +262,7 @@ func (pj *jumper) terminal(p *pane) *zp.El {
 		LineSpacing(s.LineSpacing).MinContrast(s.MinContrast).BgOpacity(s.Opacity).
 		BoldBright(s.BoldBright).CursorBlink(blinks[s.CursorBlink]).
 		PasteConfirm(s.ConfirmPaste).PasteTrim(s.TrimPaste).ReportTyping(p.wantsTyping()).
+		CursorShape(cursorShapes[s.CursorShape]).Scrollbar(scrollbars[s.ScrollbarAt]).ReportSilence(pj.quiet()).
 		Grow(1).Padding(s.Padding*0.75, s.Padding+2).Radius(7)
 }
 

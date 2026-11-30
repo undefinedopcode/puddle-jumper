@@ -27,6 +27,10 @@ type Settings struct {
 	Padding     float32 `json:"padding"`     // around a terminal's text
 	PaneGap     float32 `json:"paneGap"`
 	Scrollback  int     `json:"scrollback"`
+	CursorShape string  `json:"cursorShape"`    // block, underline or bar
+	ScrollbarAt string  `json:"scrollbar"`      // right, left or none
+	WatchQuiet  bool    `json:"monitorSilence"` // mark a tab when its output stops
+	QuietAfter  int     `json:"silenceTimeout"` // seconds
 
 	Reopen       bool `json:"reopen"` // the last session's workspaces and tabs, at startup
 	ConfirmClose bool `json:"confirmCloseWithRunningProcesses"`
@@ -66,6 +70,7 @@ func defaultSettings() *Settings {
 		Font: "monospace", FontSize: 13, Scheme: "System",
 		LineSpacing: 1, MinContrast: 1, Opacity: 1,
 		CursorBlink: "program", Padding: 8, PaneGap: 8, Scrollback: 10000,
+		CursorShape: "block", ScrollbarAt: "right", QuietAfter: 10,
 		ConfirmPaste: true, SidebarWidth: 220, Reopen: true, ConfirmClose: true, FrameColours: true,
 	}
 	s.Window.Width, s.Window.Height = 1100, 680
@@ -96,6 +101,13 @@ func (s *Settings) fix() {
 		s.Scrollback = d.Scrollback
 	}
 	s.SidebarWidth = max(140, min(s.SidebarWidth, 600))
+	if s.CursorShape != "underline" && s.CursorShape != "bar" {
+		s.CursorShape = "block"
+	}
+	if s.ScrollbarAt != "left" && s.ScrollbarAt != "none" {
+		s.ScrollbarAt = "right"
+	}
+	s.QuietAfter = max(1, min(s.QuietAfter, 3600))
 	if s.TabLayout != "standard" {
 		s.TabLayout = "thumbnails"
 	}
