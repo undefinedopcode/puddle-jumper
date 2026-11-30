@@ -30,6 +30,7 @@ type jumper struct {
 	profileMenu  bool           // the New Tab button's menu is open
 	wsMenu       bool           // the workspace switcher's menu is open
 	cardMenuOpen *cardMenuState // a tab card's context menu
+	zoomed       bool           // the font size was zoomed: -size no longer holds
 	renaming     *renameDraft   // the Rename Tab dialog
 	wsEdit       *wsDraft       // the workspace dialog, while it's open
 	wsClosing    *workspace     // asking before closing this one
@@ -73,6 +74,9 @@ const (
 	cmdPaneRight  = "pane-right"
 	cmdPaneUp     = "pane-up"
 	cmdPaneDown   = "pane-down"
+	cmdZoomIn     = "zoom-in"
+	cmdZoomOut    = "zoom-out"
+	cmdZoomReset  = "zoom-reset"
 	cmdNextSpace  = "next-workspace"
 	cmdPrevSpace  = "prev-workspace"
 )
@@ -103,11 +107,27 @@ var shortcuts = []zp.Shortcut{
 	{ID: cmdPaneRight, Key: zp.KeyRight, Mods: zp.ModCtrl | zp.ModAlt},
 	{ID: cmdPaneUp, Key: zp.KeyUp, Mods: zp.ModCtrl | zp.ModAlt},
 	{ID: cmdPaneDown, Key: zp.KeyDown, Mods: zp.ModCtrl | zp.ModAlt},
+	{ID: cmdZoomIn, Key: '=', Mods: zp.ModCtrl},
+	{ID: cmdZoomIn, Key: '+', Mods: zp.ModCtrl | zp.ModShift},
+	{ID: cmdZoomOut, Key: '-', Mods: zp.ModCtrl},
+	{ID: cmdZoomReset, Key: '0', Mods: zp.ModCtrl},
 }
 
 func (pj *jumper) id(prefix string) string {
 	pj.nextID++
 	return prefix + strconv.Itoa(pj.nextID)
+}
+
+// zoom changes the terminals' font size by step points, as PuddleJumper
+// does (8 to 32), or with 0 resets it, saving it in the settings.
+func (pj *jumper) zoom(step float32) {
+	size := defaultSettings().FontSize
+	if step != 0 {
+		size = max(8, min(pj.settings.FontSize+step, 32))
+	}
+	pj.zoomed = true
+	pj.change(func(s *Settings) { s.FontSize = size })
+	pj.saveSettings()
 }
 
 // newPane starts a terminal with a profile ("": the default), in dir
@@ -322,6 +342,12 @@ func (pj *jumper) command(id string) {
 	switch id {
 	case cmdNewTab:
 		err = pj.newTab("")
+	case cmdZoomIn:
+		pj.zoom(+0.5)
+	case cmdZoomOut:
+		pj.zoom(-0.5)
+	case cmdZoomReset:
+		pj.zoom(0)
 	case cmdSettings:
 		if pj.prefs.open {
 			pj.closePrefs()

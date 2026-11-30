@@ -66,3 +66,29 @@ func TestCardMenu(t *testing.T) {
 		t.Fatal("menu still open")
 	}
 }
+
+func TestZoom(t *testing.T) {
+	home(t)
+	pj := testJumper(t)
+	pj.newSpace("A", "", "")
+	pj.settings.FontSize, pj.file.FontSize = 14, 14
+	pj.command(cmdZoomIn)
+	pj.command(cmdZoomIn)
+	if pj.settings.FontSize != 15 {
+		t.Fatalf("zoomed in to %v", pj.settings.FontSize)
+	}
+	s, _, err := loadSettings()
+	if err != nil || s.FontSize != 15 {
+		t.Fatalf("not saved: %v %v", s.FontSize, err)
+	}
+	for range 100 {
+		pj.command(cmdZoomOut)
+	}
+	if pj.settings.FontSize != 8 {
+		t.Fatalf("zoomed out to %v", pj.settings.FontSize)
+	}
+	pj.command(cmdZoomReset)
+	if pj.settings.FontSize != defaultSettings().FontSize {
+		t.Fatalf("reset to %v", pj.settings.FontSize)
+	}
+}

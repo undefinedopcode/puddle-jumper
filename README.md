@@ -45,6 +45,7 @@ use (
 | Ctrl+Alt+Arrow | move to the pane in that direction |
 | Ctrl+Shift+PgDown / PgUp | next / previous workspace |
 | Ctrl+, | settings |
+| Ctrl+= / Ctrl+- / Ctrl+0 | zoom in / out / reset (the font size, saved) |
 | Ctrl+Shift+C / V | copy / paste |
 
 Dragging the gap between panes resizes them; a pane's buttons (split,

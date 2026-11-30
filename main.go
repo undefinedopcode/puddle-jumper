@@ -42,11 +42,12 @@ func main() {
 			os.Exit(2)
 		}
 	}
+	var pj *jumper
 	override := func(s *Settings) {
 		if *font != "" {
 			s.Font = *font
 		}
-		if *size > 0 {
+		if *size > 0 && (pj == nil || !pj.zoomed) {
 			s.FontSize = float32(*size)
 		}
 		if *scheme != "" {
@@ -73,7 +74,7 @@ func main() {
 		os.Exit(2)
 	}
 
-	pj := &jumper{
+	pj = &jumper{
 		app:      app,
 		theme:    &theme,
 		settings: settings,
