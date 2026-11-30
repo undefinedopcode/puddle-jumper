@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"os"
 	"os/exec"
 	"regexp"
@@ -886,12 +887,15 @@ func (pj *jumper) tmuxView(tb *tab) *zp.El {
 		}
 		var kids []*zp.El
 		for i := range l.Kids {
+			if i > 0 {
+				kids = append(kids, pj.tmuxDivider(tb, &l.Kids[i-1], l.Across))
+			}
 			kids = append(kids, lay(&l.Kids[i]))
 		}
 		if l.Across {
-			return zp.Row(kids...).Gap(s.cell[0]).Align(zp.Start).Shrink(0)
+			return zp.Row(kids...).Align(zp.Start).Shrink(0)
 		}
-		return zp.Col(kids...).Gap(s.cell[1]).Align(zp.Start).Shrink(0)
+		return zp.Col(kids...).Align(zp.Start).Shrink(0)
 	}
 	var content *zp.El
 	switch {
@@ -905,6 +909,134 @@ func (pj *jumper) tmuxView(tb *tab) *zp.El {
 		content = zp.Col()
 	}
 	return zp.Col(content).ID(tb.id + ".area").ReportSize().Grow(1).MinW(zp.Px(0)).MinH(zp.Px(0)).Clip()
+}
+
+// tmuxDivider is the cell between two of a layout's parts: dragged, it
+// resizes the part before it.
+func (pj *jumper) tmuxDivider(tb *tab, before *tmux.Layout, across bool) *zp.El {
+	s, ct := tb.tmux, pj.ct
+	id := fmt.Sprintf("%s.tdiv.%d", tb.id, edgePane(before, across))
+	d := zp.Col().ID(id).Draggable().Self(zp.Stretch).Shrink(0).Radius(2).
+		Transition(ct.Transition / 2).Hover(func(st *zp.Style) { st.Background = ct.Border })
+	if across {
+		return d.W(zp.Px(s.cell[0])).Cursor(zp.CursorResizeCol)
+	}
+	return d.H(zp.Px(s.cell[1])).Cursor(zp.CursorResizeRow)
+}
+
+// edgePane is a pane as wide (across) or as tall as a layout's part, next
+// to the divider after it: resizing it resizes the part. (tmux never puts
+// a part across in one across.)
+func edgePane(l *tmux.Layout, across bool) int {
+	for !l.Leaf() {
+		if l.Across == across {
+			l = &l.Kids[len(l.Kids)-1]
+		} else {
+			l = &l.Kids[0]
+		}
+	}
+	return l.Pane
+}
+
+// tmuxDrag is a divider being dragged.
+type tmuxDrag struct {
+	session *tmuxSession
+	pane    int
+	across  bool
+	base    int // the part's cells when the drag started
+	cells   int // asked for
+	gen     int
+}
+
+// tmuxDragEvent resizes a pane as its divider is dragged: once the drag
+// pauses, and when it ends (each resize comes back as a layout, which
+// would fight a drag sent every pixel); it reports whether ev was one.
+func (pj *jumper) tmuxDragEvent(ev zp.Event) bool {
+	e, ok := ev.(zp.Drag)
+	if !ok {
+		return false
+	}
+	tabID, rest, found := strings.Cut(e.ID, ".tdiv.")
+	if !found {
+		return false
+	}
+	w, i := pj.tabOf(tabID)
+	if w == nil || w.tabs[i].tmux == nil {
+		return true
+	}
+	s := w.tabs[i].tmux
+	pane, err := strconv.Atoi(rest)
+	if err != nil || s.panes[pane] == nil {
+		return true
+	}
+	d := pj.dragging
+	if e.Phase == zp.DragStart || d == nil || d.session != s || d.pane != pane {
+		p := s.panes[pane]
+		across := s.dividerAcross(w.tabs[i], pane)
+		base := p.tmuxSize[1]
+		if across {
+			base = p.tmuxSize[0]
+		}
+		d = &tmuxDrag{session: s, pane: pane, across: across, base: base, cells: base}
+		pj.dragging = d
+	}
+	px, cell := e.DY, s.cell[1]
+	if d.across {
+		px, cell = e.DX, s.cell[0]
+	}
+	if cell <= 0 {
+		return true
+	}
+	d.cells = max(1, d.base+int(math.Round(float64(px/cell))))
+	d.gen++
+	if e.Phase == zp.DragEnd {
+		pj.dragging = nil
+		s.resizePane(d)
+		return true
+	}
+	gen := d.gen
+	time.AfterFunc(150*time.Millisecond, func() {
+		pj.post(func() {
+			if pj.dragging == d && d.gen == gen {
+				s.resizePane(d)
+			}
+		})
+	})
+	return true
+}
+
+// dividerAcross is whether a pane's divider in a tab's layout is between
+// parts side by side.
+func (s *tmuxSession) dividerAcross(t *tab, pane int) bool {
+	var find func(l *tmux.Layout) (bool, bool)
+	find = func(l *tmux.Layout) (bool, bool) {
+		for i := range l.Kids {
+			if i < len(l.Kids)-1 && edgePane(&l.Kids[i], l.Across) == pane {
+				return l.Across, true
+			}
+			if a, ok := find(&l.Kids[i]); ok {
+				return a, true
+			}
+		}
+		return false, false
+	}
+	if t.layout == nil {
+		return false
+	}
+	a, _ := find(t.layout)
+	return a
+}
+
+func (s *tmuxSession) resizePane(d *tmuxDrag) {
+	size := [2]int{0, d.cells}
+	flag := " -y "
+	if d.across {
+		size, flag = [2]int{d.cells, 0}, " -x "
+	}
+	if p := s.panes[d.pane]; p == nil || (d.across && p.tmuxSize[0] == size[0]) || (!d.across && p.tmuxSize[1] == size[1]) {
+		return
+	}
+	s.command("resize-pane -t "+tmux.Pane(d.pane)+flag+strconv.Itoa(d.cells), nil)
 }
 
 // closeTmuxTab closes a tmux tab: kills its window, unless it's the

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -102,6 +103,20 @@ func TestTmuxSession(t *testing.T) {
 	// Splitting asks tmux; the pane comes from its layout.
 	pj.split(true)
 	pump(t, pj, "the split", func() bool { return len(one.root.leaves()) == 3 })
+
+	// Dragging the divider right of the left column five cells' worth
+	// widens it by five, once the drag ends.
+	width := func() int {
+		n, _ := strconv.Atoi(run("display-message", "-p", "-t", tmux.Pane(ps[0].tmuxPane), "#{pane_width}"))
+		return n
+	}
+	pump(t, pj, "the panes sized", func() bool { return ps[0].tmuxSize[0] == width() && width() > 0 })
+	before := width()
+	div := fmt.Sprintf("%s.tdiv.%d", one.id, ps[0].tmuxPane)
+	pj.tmuxDragEvent(zp.Drag{ID: div, Phase: zp.DragStart})
+	pj.tmuxDragEvent(zp.Drag{ID: div, Phase: zp.DragMove, DX: 22})
+	pj.tmuxDragEvent(zp.Drag{ID: div, Phase: zp.DragEnd, DX: 48})
+	pump(t, pj, "the resize", func() bool { return width() == before+5 })
 
 	// Another client's new window is a new tab; renamed, the tab follows.
 	run("new-window", "-d", "-t", "t:", "-n", "three", "sh")

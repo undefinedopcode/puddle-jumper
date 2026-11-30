@@ -45,6 +45,7 @@ type jumper struct {
 	tmuxClosing  *tab                 // asking before closing a session's last window
 	tmuxList     []string             // this computer's tmux sessions, for the menu
 	tmuxEdit     *tmuxDraft           // the New Session / Connect to Host dialog
+	dragging     *tmuxDrag            // a tmux divider being dragged
 	cell         [2]float32           // a terminal cell, as last reported
 	schemeEdit   *schemeDraft         // the scheme editor, open
 	stripMenu    bool                 // the tab strip's list of every tab
@@ -493,7 +494,7 @@ func (pj *jumper) run() {
 			}
 			ev = e
 		}
-		if pj.menuEvent(ev) || pj.tmuxCloseEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
+		if pj.menuEvent(ev) || pj.tmuxCloseEvent(ev) || pj.tmuxDragEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
 			continue
 		}
 		pj.handle(ev)
