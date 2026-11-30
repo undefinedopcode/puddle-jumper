@@ -142,10 +142,16 @@ func migrate(s *Settings, path string) error {
 	num("window/height", func(f float64) { s.Window.Height = float32(f) })
 	flag("window/maximized", func(b bool) { s.Window.Maximized = b })
 	num("window/sidebarWidth", func(f float64) { s.SidebarWidth = float32(f) })
+	flag("appearance/italic", func(b bool) { s.Italic = b })
+	flag("appearance/paddingFollowsApp", func(b bool) { s.MarginFollows = b })
+	flag("appearance/quietFocus", func(b bool) { s.QuietFocus = b })
 	num("appearance/cursorShape", func(f float64) {
 		s.CursorShape = map[int]string{0: "block", 1: "underline", 2: "bar"}[int(f)]
 	})
 	str("scrolling/scrollbarPosition", func(v string) { s.ScrollbarAt = v })
+	flag("scrolling/notifyProgramStatus", func(b bool) { s.NotifyStatus = b })
+	flag("scrolling/tintBlockedTabs", func(b bool) { s.TintBlocked = b })
+	flag("scrolling/floatBlockedTabs", func(b bool) { s.FloatBlocked = b })
 	flag("scrolling/monitorSilence", func(b bool) { s.WatchQuiet = b })
 	num("scrolling/silenceTimeout", func(f float64) { s.QuietAfter = int(f) })
 	str("appearance/tabLayout", func(v string) { s.TabLayout = v })

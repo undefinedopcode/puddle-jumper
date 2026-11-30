@@ -3,7 +3,7 @@ module github.com/undefinedopcode/puddle-jumper
 go 1.27.4
 
 require (
-	github.com/undefinedopcode/zeropoint v0.0.0-20261130203434-fdee3dee3225
+	github.com/undefinedopcode/zeropoint v0.0.0-20261130205431-19563b9dcff8
 	golang.org/x/sys v0.50.0
 )
 

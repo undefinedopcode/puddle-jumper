@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -11,6 +13,7 @@ import (
 	"strings"
 
 	zp "github.com/undefinedopcode/zeropoint"
+	"github.com/undefinedopcode/zeropoint/desktop"
 )
 
 // The settings dialog. Changes apply as they're made, to the settings as
@@ -18,14 +21,13 @@ import (
 // command line's overrides); the file is written when the dialog closes.
 
 type prefsState struct {
-	open       bool
-	page       string // "appearance", "colours", "terminal", "window", "profiles"
-	profile    string // the profile being edited
-	fonts      []string
-	dirty      bool                      // file has changes not written yet
-	filter     string                    // the scheme gallery's
-	importPath string                    // a scheme file to import, as typed
-	gallery    map[string]zp.ColorScheme // its schemes, loaded once a dialog
+	open    bool
+	page    string // "appearance", "colours", "terminal", "window", "profiles"
+	profile string // the profile being edited
+	fonts   []string
+	dirty   bool                      // file has changes not written yet
+	filter  string                    // the scheme gallery's
+	gallery map[string]zp.ColorScheme // its schemes, loaded once a dialog
 	// The arguments field as typed (it isn't re-quoted under the caret).
 	args, argsFor string
 }
@@ -206,10 +208,14 @@ func (pj *jumper) appearancePage() *zp.El {
 		),
 		pj.section("Rendering",
 			pj.field("Bold text in bright colors", "As older terminals drew it.", zp.Switch(t, "set.bold", "", s.BoldBright)),
+			pj.field("Allow italic text", "", zp.Switch(t, "set.italic", "", s.Italic)),
 		),
 		pj.section("Panes",
 			pj.field("Padding", "Around a terminal's text.", zp.NumberInput(t, "set.padding", float64(s.Padding), 0, 32, 1).Suffix("px")),
 			pj.field("Gap", "Between split panes, and round them.", zp.NumberInput(t, "set.gap", float64(s.PaneGap), 2, 32, 1).Suffix("px")),
+			pj.field("Margin follows a full-screen program's background", "An editor's colour fills the margin round it, and its pane's frame.",
+				zp.Switch(t, "set.marginfollows", "", s.MarginFollows)),
+			pj.field("Focused pane: a brighter frame, not the accent", "", zp.Switch(t, "set.quietfocus", "", s.QuietFocus)),
 		),
 	)
 }
@@ -246,18 +252,17 @@ func (pj *jumper) coloursPage() *zp.El {
 			zp.Spacer(),
 			zp.Text("Using").Fg(t.TextDim),
 			zp.Text(s.Scheme).Bold().Ellipsis().Shrink(1).MinW(zp.Px(0)),
-			zp.Button(t, "set.scheme-edit", editLabel).Tooltip("Edit "+s.Scheme+"'s colours"),
+			pj.iconTextButton("set.scheme-edit", iconEdit, editLabel).Tooltip("Edit "+s.Scheme+"'s colours"),
 		).Align(zp.Center).Gap(10).Margin(4, 0, 8, 0),
 		// Three columns sharing the page's width (the dialog's is fixed),
 		// so the gallery's edges line up with the row above.
 		zp.Grid([]zp.Track{zp.Fr(1), zp.Fr(1), zp.Fr(1)}, cards...).Gap(10).ID("set.gallery").Droppable(zp.DropFiles),
-		zp.Text("System follows the desktop's colours. Your own schemes are edited in place; others are copied first. "+
-			"Drop a Ghostty theme or a Konsole scheme on the gallery to import it, or give its path:").
-			Size(t.FontSize-1).Fg(t.TextDim).Margin(8, 0, 4, 0),
 		zp.Row(
-			zp.TextInput(t, "set.import-path", p.importPath).Placeholder("~/Downloads/theme").Grow(1),
-			disable(zp.Button(t, "set.import", "Import"), strings.TrimSpace(p.importPath) == ""),
-		).Gap(8).Align(zp.Center),
+			zp.Text("System follows the desktop's colours. Your own schemes are edited in place; others are copied first. "+
+				"Drop a Ghostty theme or a Konsole scheme on the gallery to import it.").
+				Size(t.FontSize-1).Fg(t.TextDim).Grow(1).Shrink(1).MinW(zp.Px(0)),
+			pj.iconTextButton("set.import", iconImport, "Import…").Tooltip("Import a Ghostty theme or a Konsole colour scheme"),
+		).Gap(12).Align(zp.Center).Margin(8, 0, 0, 0),
 		pj.section("Readability",
 			pj.field("Minimum contrast", "Lightens or darkens text too close to its background. 1 is off.",
 				pj.slider("set.contrast", s.MinContrast, 1, 7, 0.5, "%.1f:1")),
@@ -268,6 +273,70 @@ func (pj *jumper) coloursPage() *zp.El {
 				zp.Switch(t, "set.frame", "", s.FrameColours)),
 		),
 	)
+}
+
+// chooseProfileDir asks the desktop for a profile's starting folder.
+func (pj *jumper) chooseProfileDir(id string) {
+	start := ""
+	if pr := pj.file.profile(id); pr != nil && pr.Dir != nil {
+		start = expandHome(*pr.Dir)
+	}
+	go func() {
+		paths, err := desktop.OpenFiles(context.Background(), desktop.FileDialog{
+			Title: "Start In", AcceptLabel: "Choose", Directory: true, Folder: start})
+		if err != nil {
+			if !errors.Is(err, desktop.ErrCancelled) {
+				pj.post(func() { pj.reportErr(err) })
+			}
+			return
+		}
+		if len(paths) == 0 {
+			return
+		}
+		dir := tildeHome(paths[0])
+		pj.post(func() {
+			pj.change(func(s *Settings) {
+				if pr := s.profile(id); pr != nil && pr.ID == id {
+					pr.Dir = &dir
+				}
+			})
+		})
+	}()
+}
+
+// iconTextButton is a button with an icon before its label, as
+// PuddleJumper's Edit… and Import.
+func (pj *jumper) iconTextButton(id string, icon *zp.IconImage, label string) *zp.El {
+	t := pj.theme
+	return zp.Row(zp.Icon(icon, 14), zp.Text(label)).ID(id).Focusable().Gap(6).Align(zp.Center).
+		H(zp.Px(30)).Padding(0, 12).Radius(t.ControlRadius).Bg(t.Surface).Border(1, t.Border).
+		Cursor(zp.CursorPointer).Transition(t.Transition).Shrink(0).
+		Hover(func(s *zp.Style) { s.Background = t.Surface.Mix(t.Text, 0.06) }).
+		Focused(func(s *zp.Style) { s.BorderColor = t.Accent })
+}
+
+// chooseSchemeFiles asks the desktop for scheme files to import (a
+// portal dialog, off this goroutine), starting in Downloads.
+func (pj *jumper) chooseSchemeFiles() {
+	start := ""
+	if home, err := os.UserHomeDir(); err == nil {
+		start = filepath.Join(home, "Downloads")
+	}
+	go func() {
+		paths, err := desktop.OpenFiles(context.Background(), desktop.FileDialog{
+			Title: "Import Colour Scheme", AcceptLabel: "Import", Multiple: true, Folder: start,
+			Filters: []desktop.FileFilter{
+				{Name: "Ghostty themes and Konsole colour schemes", Patterns: []string{"*"}},
+				{Name: "Konsole colour schemes", Patterns: []string{"*.colorscheme"}},
+			}})
+		if err != nil {
+			if !errors.Is(err, desktop.ErrCancelled) {
+				pj.post(func() { pj.reportErr(err) })
+			}
+			return
+		}
+		pj.post(func() { pj.importSchemes(paths) })
+	}()
 }
 
 // importSchemes imports scheme files and uses the last one imported.
@@ -346,6 +415,12 @@ func (pj *jumper) windowPage() *zp.El {
 			pj.field("Silence", "Mark a tab when its output stops: a handy \"build finished\" cue. Output in a tab you aren't looking at marks it anyway.",
 				zp.Row(disable(zp.NumberInput(t, "set.quietafter", float64(s.QuietAfter), 1, 3600, 1).Suffix("s"), !s.WatchQuiet),
 					zp.Switch(t, "set.watchquiet", "", s.WatchQuiet)).Gap(10).Align(zp.Center)),
+			pj.field("Notify when a program needs you, finishes or fails", "Only for tabs you aren't looking at.",
+				zp.Switch(t, "set.notify", "", s.NotifyStatus)),
+			pj.field("Tint tabs whose program needs you", "", zp.Switch(t, "set.tint", "", s.TintBlocked)),
+			pj.field("Move them to the front until answered", "", zp.Switch(t, "set.float", "", s.FloatBlocked)),
+			zp.Text("For programs that say what they're doing (OSC 7501), such as Claude Code.").
+				Size(t.FontSize-1).Fg(t.TextDim),
 		),
 		pj.section("Startup",
 			pj.field("Reopen workspaces and tabs", "Each pane starts a fresh shell where it was.", zp.Switch(t, "set.reopen", "", s.Reopen)),
@@ -362,11 +437,11 @@ func (pj *jumper) profilesPage() *zp.El {
 	s := pj.file
 	var rows []*zp.El
 	for _, pr := range s.Profiles {
-		name := pr.Name
+		row := zp.Row(zp.Text(pr.Name).Ellipsis().Shrink(1).MinW(zp.Px(0))).Gap(6).Align(zp.Center)
 		if pr.ID == s.DefaultProfile {
-			name += "  ★"
+			row.Kids(zp.Icon(iconStar, 13).Fg(t.Accent).Tooltip("New tabs open with it"))
 		}
-		rows = append(rows, zp.Text(name).Ellipsis().Key(pr.ID).Padding(6, 10))
+		rows = append(rows, row.Key(pr.ID).Padding(6, 10))
 	}
 	i := s.profileIndex(pj.prefs.profile)
 	if i < 0 {
@@ -377,9 +452,9 @@ func (pj *jumper) profilesPage() *zp.El {
 	list := zp.Col(
 		zp.ListView(t, "set.profile", pr.ID, rows...).Grow(1),
 		zp.Row(
-			zp.IconButton(t, "set.profile.add", zp.IconPlus).Tooltip("New profile"),
-			zp.SymbolButton(t, "set.profile.copy", "⧉").Tooltip("Duplicate"),
-			disable(zp.IconButton(t, "set.profile.delete", zp.IconMinus).Tooltip("Delete (not the default)"), isDefault),
+			zp.IconButton(t, "set.profile.add", iconNew).Tooltip("New profile"),
+			zp.IconButton(t, "set.profile.copy", iconCopy).Tooltip("Copy this profile"),
+			disable(zp.IconButton(t, "set.profile.delete", iconMinus).Tooltip("Delete this profile (not the default)"), isDefault),
 		).Gap(2),
 	).W(zp.Px(170)).Shrink(0).Gap(6)
 
@@ -397,12 +472,15 @@ func (pj *jumper) profilesPage() *zp.El {
 		pj.field("Name", "", zp.TextInput(t, "set.p.name", pr.Name).W(zp.Px(240))),
 		pj.field("Open new tabs with this profile", "", disable(zp.Checkbox(t, "set.p.default", "", isDefault), isDefault)),
 		pj.section("Overrides",
-			pj.field("Color scheme", "", zp.Select(t, "set.p.scheme", pj.schemeOptions(s.Scheme), str(pr.Scheme)).W(zp.Px(240))),
+			pj.field("Colour scheme", "", zp.Select(t, "set.p.scheme", pj.schemeOptions(s.Scheme), str(pr.Scheme)).W(zp.Px(240))),
 			pj.field("Font", "", zp.Select(t, "set.p.font", pj.fontOptions(str(pr.Font), s.Font), str(pr.Font)).W(zp.Px(240))),
 			pj.field("Size", "", zp.NumberInput(t, "set.p.size", size, 0, 48, 0.5).Special("Inherit").Suffix("pt")),
 			pj.field("Program", "Empty: your login shell.", zp.TextInput(t, "set.p.shell", str(pr.Shell)).Placeholder("$SHELL").W(zp.Px(240))),
 			pj.field("Arguments", "", disable(zp.TextInput(t, "set.p.args", pj.argsText(pr)).W(zp.Px(240)), pr.Shell == nil)),
-			pj.field("Start in", "Empty: where the focused pane is.", zp.TextInput(t, "set.p.dir", str(pr.Dir)).Placeholder("~").W(zp.Px(240))),
+			pj.field("Start in", "Empty: where the focused pane is.", zp.Row(
+				zp.TextInput(t, "set.p.dir", str(pr.Dir)).Placeholder("~").W(zp.Px(206)),
+				zp.IconButton(t, "set.p.browse", iconImport).Tooltip("Choose a folder"),
+			).Gap(6).Align(zp.Center)),
 		),
 		zp.Text("Changing the program doesn't restart open terminals; it's used for the next.").
 			Size(t.FontSize-1).Fg(t.TextDim).Margin(8, 0, 0, 0),
@@ -441,15 +519,12 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			return true
 		}
 		switch e.ID {
+		case "set.p.browse":
+			pj.chooseProfileDir(p.profile)
 		case "set.scheme-edit":
 			pj.editScheme(pj.file.Scheme)
 		case "set.import":
-			path := strings.TrimSpace(p.importPath)
-			if home, err := os.UserHomeDir(); err == nil && strings.HasPrefix(path, "~/") {
-				path = filepath.Join(home, path[2:])
-			}
-			pj.importSchemes([]string{path})
-			p.importPath = ""
+			pj.chooseSchemeFiles()
 		case "set", "set.close":
 			pj.closePrefs()
 		case "set.profile.add", "set.profile.copy":
@@ -541,6 +616,18 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			pj.change(func(s *Settings) { s.BoldBright = e.On })
 		case "set.frame":
 			pj.change(func(s *Settings) { s.FrameColours = e.On })
+		case "set.italic":
+			pj.change(func(s *Settings) { s.Italic = e.On })
+		case "set.marginfollows":
+			pj.change(func(s *Settings) { s.MarginFollows = e.On })
+		case "set.quietfocus":
+			pj.change(func(s *Settings) { s.QuietFocus = e.On })
+		case "set.notify":
+			pj.change(func(s *Settings) { s.NotifyStatus = e.On })
+		case "set.tint":
+			pj.change(func(s *Settings) { s.TintBlocked = e.On })
+		case "set.float":
+			pj.change(func(s *Settings) { s.FloatBlocked = e.On })
 		case "set.watchquiet":
 			pj.change(func(s *Settings) { s.WatchQuiet = e.On })
 		case "set.compact":
@@ -564,8 +651,6 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 		switch e.ID {
 		case "set.filter":
 			p.filter = e.Text
-		case "set.import-path":
-			p.importPath = e.Text
 		case "set.p.name":
 			edit(func(pr *Profile) { pr.Name = e.Text })
 		case "set.p.shell":

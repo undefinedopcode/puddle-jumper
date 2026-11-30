@@ -187,7 +187,7 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 		return zp.Split(t, p.id, p.vertical, p.ratio, pj.paneView(tb, p.a), pj.paneView(tb, p.b)).Grow(1)
 	}
 	focused := p == tb.focus
-	if p.edge != nil {
+	if p.edge != nil && pj.settings.MarginFollows {
 		// A full-screen program's colour: the header and frame take it,
 		// so the program reads edge to edge.
 		t = edgeTheme(t, *p.edge)
@@ -216,11 +216,14 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 	).Align(zp.Center).Gap(8).H(zp.Px(30)).Padding(0, 6, 0, 10)
 
 	border := t.Border
-	if p.edge != nil {
+	if p.edge != nil && pj.settings.MarginFollows {
 		border = t.Surface
 	}
 	if focused && len(tb.root.leaves()) > 1 {
 		border = t.Accent.WithAlpha(0.7)
+		if pj.settings.QuietFocus { // a brighter version of the others' frame
+			border = t.Border.Mix(t.Text, 0.45)
+		}
 	}
 	pane := zp.Col(
 		strip,
@@ -262,7 +265,7 @@ func (pj *jumper) terminal(p *pane) *zp.El {
 		LineSpacing(s.LineSpacing).MinContrast(s.MinContrast).BgOpacity(s.Opacity).
 		BoldBright(s.BoldBright).CursorBlink(blinks[s.CursorBlink]).
 		PasteConfirm(s.ConfirmPaste).PasteTrim(s.TrimPaste).ReportTyping(p.wantsTyping()).
-		CursorShape(cursorShapes[s.CursorShape]).Scrollbar(scrollbars[s.ScrollbarAt]).ReportSilence(pj.quiet()).
+		Italic(s.Italic).MarginFollows(s.MarginFollows).CursorShape(cursorShapes[s.CursorShape]).Scrollbar(scrollbars[s.ScrollbarAt]).ReportSilence(pj.quiet()).
 		Grow(1).Padding(s.Padding*0.75, s.Padding+2).Radius(7)
 }
 
@@ -304,10 +307,20 @@ func (pj *jumper) card(tb *tab, shown bool) *zp.El {
 // gives it its menu.
 func (pj *jumper) cardState(card *zp.El, tb *tab, shown bool) {
 	t := pj.paneChrome(tb.focus)
+	fill := t.Surface
+	var tint zp.Color
+	if pj.settings.TintBlocked && blocked(tb) { // cardstyle: a program waiting on you tints its card
+		tint = statusColour(tabStatus(tb), t.Accent)
+		fill = fill.Mix(tint, 0.28)
+		card.Bg(fill).Border(2, tint.WithAlpha(0.8))
+	}
 	if shown {
-		card.Bg(t.Surface.Mix(t.Accent, 0.22)).Border(2, t.Accent)
+		card.Bg(fill.Mix(t.Accent, 0.22)).Border(2, t.Accent)
 	} else {
 		hover := t.Window.Mix(t.Text, 0.12) // cardstyle: 12% over the surface when hovered
+		if tint.A > 0 {
+			hover = hover.Mix(tint, 0.28)
+		}
 		card.Hover(func(s *zp.Style) { s.Background = hover })
 	}
 	if m := pj.cardMenuOpen; m != nil && m.tab == tb {

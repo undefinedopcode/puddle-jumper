@@ -71,3 +71,49 @@ func TestInbox(t *testing.T) {
 		t.Fatal("not taken to the tab")
 	}
 }
+
+func TestFloatBlocked(t *testing.T) {
+	home(t)
+	pj := testJumper(t)
+	pj.settings.NotifyStatus = false
+	pj.newSpace("A", "", "")
+	for range 4 {
+		if err := pj.newTab(""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := pj.space()
+	a, b, c, d := w.tabs[0], w.tabs[1], w.tabs[2], w.tabs[3]
+	pj.show(1) // b is looked at
+	order := func() string {
+		s := ""
+		for _, x := range w.tabs {
+			s += map[*tab]string{a: "a", b: "b", c: "c", d: "d"}[x]
+		}
+		return s
+	}
+	ask := func(x *tab) { x.focus.setStatus(zp.TerminalStatus{State: zp.TermStatusBlocked}) }
+	answer := func(x *tab) { x.focus.setStatus(zp.TerminalStatus{State: zp.TermStatusClear}) }
+
+	ask(d)
+	pj.watchPrograms()
+	if order() != "dabc" || pj.current() != b {
+		t.Fatalf("d waiting: %s, shown %v", order(), pj.current().id)
+	}
+	ask(b) // the tab being looked at stays put
+	pj.watchPrograms()
+	if order() != "dabc" {
+		t.Fatalf("b waiting: %s", order())
+	}
+	answer(d) // back after the tab it came after
+	pj.watchPrograms()
+	if order() != "abcd" || pj.current() != b {
+		t.Fatalf("d answered: %s", order())
+	}
+	pj.settings.FloatBlocked = false
+	ask(c)
+	pj.watchPrograms()
+	if order() != "abcd" {
+		t.Fatalf("off: %s", order())
+	}
+}

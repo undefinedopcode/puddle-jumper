@@ -16,21 +16,28 @@ import (
 // (settings.json under puddle-jumper). Fields missing from the file keep
 // their defaults, so it can be edited by hand and stay small.
 type Settings struct {
-	Font        string  `json:"font"`
-	FontSize    float32 `json:"fontSize"`
-	Scheme      string  `json:"scheme"`      // a scheme's name; "System" follows the desktop's accent
-	LineSpacing float32 `json:"lineSpacing"` // the cell height, in line heights
-	MinContrast float64 `json:"minContrast"` // 1: off
-	Opacity     float32 `json:"opacity"`     // the terminals' background
-	BoldBright  bool    `json:"boldBright"`
-	CursorBlink string  `json:"cursorBlink"` // "program", "on" or "off"
-	Padding     float32 `json:"padding"`     // around a terminal's text
-	PaneGap     float32 `json:"paneGap"`
-	Scrollback  int     `json:"scrollback"`
-	CursorShape string  `json:"cursorShape"`    // block, underline or bar
-	ScrollbarAt string  `json:"scrollbar"`      // right, left or none
-	WatchQuiet  bool    `json:"monitorSilence"` // mark a tab when its output stops
-	QuietAfter  int     `json:"silenceTimeout"` // seconds
+	Font          string  `json:"font"`
+	FontSize      float32 `json:"fontSize"`
+	Scheme        string  `json:"scheme"`      // a scheme's name; "System" follows the desktop's accent
+	LineSpacing   float32 `json:"lineSpacing"` // the cell height, in line heights
+	MinContrast   float64 `json:"minContrast"` // 1: off
+	Opacity       float32 `json:"opacity"`     // the terminals' background
+	BoldBright    bool    `json:"boldBright"`
+	CursorBlink   string  `json:"cursorBlink"` // "program", "on" or "off"
+	Padding       float32 `json:"padding"`     // around a terminal's text
+	PaneGap       float32 `json:"paneGap"`
+	Scrollback    int     `json:"scrollback"`
+	Italic        bool    `json:"italic"`            // italic text in italics
+	MarginFollows bool    `json:"paddingFollowsApp"` // a full-screen program's background fills the margin and pane
+	QuietFocus    bool    `json:"quietFocus"`        // the focused pane: a brighter frame, not the accent
+	CursorShape   string  `json:"cursorShape"`       // block, underline or bar
+	ScrollbarAt   string  `json:"scrollbar"`         // right, left or none
+	WatchQuiet    bool    `json:"monitorSilence"`    // mark a tab when its output stops
+	QuietAfter    int     `json:"silenceTimeout"`    // seconds
+	// Programs that say what they're doing (OSC 7501).
+	NotifyStatus bool `json:"notifyProgramStatus"` // a notification when one needs you, finishes or fails
+	TintBlocked  bool `json:"tintBlockedTabs"`     // tint the tabs waiting on you
+	FloatBlocked bool `json:"floatBlockedTabs"`    // and move them to the front until answered
 
 	Reopen       bool `json:"reopen"` // the last session's workspaces and tabs, at startup
 	ConfirmClose bool `json:"confirmCloseWithRunningProcesses"`
@@ -71,6 +78,8 @@ func defaultSettings() *Settings {
 		LineSpacing: 1, MinContrast: 1, Opacity: 1,
 		CursorBlink: "program", Padding: 8, PaneGap: 8, Scrollback: 10000,
 		CursorShape: "block", ScrollbarAt: "right", QuietAfter: 10,
+		NotifyStatus: true, TintBlocked: true, FloatBlocked: true,
+		Italic: true, MarginFollows: true, QuietFocus: true,
 		ConfirmPaste: true, SidebarWidth: 220, Reopen: true, ConfirmClose: true, FrameColours: true,
 	}
 	s.Window.Width, s.Window.Height = 1100, 680

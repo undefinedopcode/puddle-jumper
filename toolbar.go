@@ -27,6 +27,10 @@ var (
 	iconPalette  = lucide("palette")
 	iconWindow   = lucide("app-window")
 	iconProfiles = lucide("users")
+	iconImport   = lucide("folder-open")
+	iconEdit     = lucide("pencil")
+	iconStar     = lucide("star")
+	iconMinus    = lucide("minus")
 )
 
 // toolbar is the title bar's buttons, in t: the frame's theme.

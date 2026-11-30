@@ -36,6 +36,8 @@ type jumper struct {
 	inboxOpen    bool                 // the toolbar's bell menu
 	collapsed    map[string]bool      // the sidebar's folded groups, by key
 	chromes      map[string]*zp.Theme // profiles' schemes' chrome, built as views need it
+	winFocused   bool                 // the window has the keyboard
+	notesWatched bool                 // listening for clicks on notifications
 	schemeEdit   *schemeDraft         // the scheme editor, open
 	stripMenu    bool                 // the tab strip's list of every tab
 	ct           *zp.Theme            // the sidebar's and panes': the app scheme's colours (chrome)
@@ -64,9 +66,10 @@ type pendingPaste struct {
 type tab struct {
 	id     string
 	root   *pane
-	focus  *pane  // a leaf
-	unseen bool   // output since it was last shown
-	name   string // given with Rename; "": the focused pane's title
+	focus  *pane    // a leaf
+	unseen bool     // output since it was last shown
+	name   string   // given with Rename; "": the focused pane's title
+	notes  tabNotes // notifications and moving to the front (programs.go)
 }
 
 const (
@@ -294,6 +297,12 @@ func (pj *jumper) closeTab(t *tab) {
 	if w == nil {
 		return
 	}
+	pj.withdraw(t)
+	for _, o := range w.tabs { // a tab that came after it goes back to the front
+		if o.notes.home == t {
+			o.notes.home = nil
+		}
+	}
 	for _, p := range t.root.leaves() {
 		p.term.Close()
 	}
@@ -426,6 +435,7 @@ func (pj *jumper) reportErr(err error) {
 func (pj *jumper) run() {
 	pj.win.SetShortcuts(shortcuts)
 	for {
+		pj.watchPrograms()
 		pj.win.Show(pj.view())
 		if pj.focusTo != "" {
 			pj.win.Focus(pj.focusTo) // after Show: the pane may be new
@@ -526,6 +536,8 @@ func (pj *jumper) handle(ev zp.Event) {
 		if _, _, p := pj.paneOf(e.ID); p != nil {
 			p.cwd = e.Dir
 		}
+	case zp.Focus:
+		pj.winFocused = e.Focused
 	case zp.TerminalActivity:
 		pj.unseen(e.ID)
 	case zp.TerminalSilence: // output stopped: a build finished
