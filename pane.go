@@ -1,12 +1,14 @@
 package main
 
 import (
+	zp "github.com/undefinedopcode/zeropoint"
 	"github.com/undefinedopcode/zeropoint/ghostty"
 )
 
 // pane is a node of a tab's layout: a terminal (a leaf), or a split of
 // two panes, side by side or (vertical) stacked.
 type pane struct {
+	edge       *zp.Color             // a full-screen program's background round its edges (TerminalEdge)
 	cols, rows int                   // its grid, as last sized
 	scrollback int                   // lines kept, as it was started with
 	status     map[string]*statusRec // what its programs say they're doing, by record (OSC 7501)

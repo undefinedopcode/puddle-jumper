@@ -515,6 +515,14 @@ func (pj *jumper) handle(ev zp.Event) {
 		if _, _, p := pj.paneOf(e.ID); p != nil {
 			p.status = nil
 		}
+	case zp.TerminalEdge:
+		if _, _, p := pj.paneOf(e.ID); p != nil {
+			p.edge = nil
+			if e.OK {
+				c := e.Color
+				p.edge = &c
+			}
+		}
 	case zp.TerminalResized:
 		if _, _, p := pj.paneOf(e.ID); p != nil {
 			p.cols, p.rows = e.Cols, e.Rows

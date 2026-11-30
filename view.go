@@ -147,6 +147,11 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 		return zp.Split(t, p.id, p.vertical, p.ratio, pj.paneView(tb, p.a), pj.paneView(tb, p.b)).Grow(1)
 	}
 	focused := p == tb.focus
+	if p.edge != nil {
+		// A full-screen program's colour: the header and frame take it,
+		// so the program reads edge to edge.
+		t = edgeTheme(t, *p.edge)
+	}
 	title := p.title
 	if title == "" {
 		title = "shell"
@@ -171,6 +176,9 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 	).Align(zp.Center).Gap(8).H(zp.Px(30)).Padding(0, 6, 0, 10)
 
 	border := t.Border
+	if p.edge != nil {
+		border = t.Surface
+	}
 	if focused && len(tb.root.leaves()) > 1 {
 		border = t.Accent.WithAlpha(0.7)
 	}
@@ -183,6 +191,26 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 		pane.Class("active") // its buttons stay shown
 	}
 	return pane
+}
+
+// edgeTheme is t for a pane in a full-screen program's colour bg: the
+// surface bg, and text that reads on it (the chrome's if it does, else
+// white or black).
+func edgeTheme(t *zp.Theme, bg zp.Color) *zp.Theme {
+	c := *t
+	bg = bg.WithAlpha(1)
+	fg := t.Text
+	if bg.Contrast(fg) < 4.5 {
+		fg = zp.Hex("#ffffff")
+		if bg.Contrast(zp.Hex("#000000")) > bg.Contrast(fg) {
+			fg = zp.Hex("#000000")
+		}
+	}
+	c.Surface, c.Text = bg, fg
+	c.TextDim = fg.Mix(bg, 0.35)
+	c.Border = bg.Mix(fg, 0.14)
+	c.Hover, c.Pressed = fg.WithAlpha(0.1), fg.WithAlpha(0.16)
+	return &c
 }
 
 // terminal is a pane's terminal, as its profile and the settings say.
