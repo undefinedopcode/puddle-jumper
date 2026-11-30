@@ -92,3 +92,26 @@ func TestZoom(t *testing.T) {
 		t.Fatalf("reset to %v", pj.settings.FontSize)
 	}
 }
+
+// A middle click on a card (or a strip tab: the same ID) closes its tab;
+// Ctrl+Shift+Q is Quit.
+func TestMiddleClickCloses(t *testing.T) {
+	home(t)
+	pj := testJumper(t)
+	a := pj.newSpace("A", "", "")
+	for range 2 {
+		if err := pj.newTab(""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := a.tabs[0]
+	if !pj.cardEvent(zp.Click{ID: first.id + ".card", Button: zp.ButtonMiddle}) {
+		t.Fatal("not the card's")
+	}
+	if len(a.tabs) != 1 || a.tabs[0] == first {
+		t.Fatalf("tabs left %d", len(a.tabs))
+	}
+	if keysOf(cmdQuit) != "Ctrl+Shift+Q" {
+		t.Fatalf("quit is %q", keysOf(cmdQuit))
+	}
+}

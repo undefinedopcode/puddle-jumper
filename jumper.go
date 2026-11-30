@@ -67,9 +67,11 @@ type jumper struct {
 	freeze     *frozen    // a region being dragged out
 	shot       *shotOffer // the last, offered to be saved
 	shotGen    int
-	saved      string  // the session as last written
-	winW       float32 // the window's content size, logical px (Resize)
-	winH       float32
+
+	termMenuOpen *termMenu // a terminal's right-click menu (termmenu.go)
+	saved        string    // the session as last written
+	winW         float32   // the window's content size, logical px (Resize)
+	winH         float32
 }
 
 // pendingPaste is a paste held back for the user to confirm.
@@ -116,6 +118,7 @@ const (
 	cmdFind       = "find"
 	cmdShotRegion = "screenshot-region"
 	cmdShotTerm   = "screenshot"
+	cmdQuit       = "quit"
 )
 
 // post runs f on run's goroutine, which owns the app's state.
@@ -153,6 +156,8 @@ var shortcuts = []zp.Shortcut{
 	{ID: cmdFind, Key: 'f', Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdShotRegion, Key: 's', Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdShotTerm, Key: 'p', Mods: zp.ModCtrl | zp.ModShift},
+	// Not plain Ctrl+Q: that's micro's quit, and the shell's XON.
+	{ID: cmdQuit, Key: 'q', Mods: zp.ModCtrl | zp.ModShift},
 }
 
 func (pj *jumper) id(prefix string) string {
@@ -434,6 +439,9 @@ func (pj *jumper) command(id string) {
 		} else {
 			pj.openPrefs()
 		}
+	case cmdQuit:
+		pj.quit()
+		return
 	case cmdNextSpace:
 		pj.switchTo((pj.cur + 1) % len(pj.spaces))
 	case cmdPrevSpace:
@@ -512,7 +520,7 @@ func (pj *jumper) run() {
 			}
 			ev = e
 		}
-		if pj.menuEvent(ev) || pj.shotEvent(ev) || pj.findEvent(ev) || pj.tmuxCloseEvent(ev) || pj.tmuxDragEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
+		if pj.menuEvent(ev) || pj.termMenuEvent(ev) || pj.shotEvent(ev) || pj.findEvent(ev) || pj.tmuxCloseEvent(ev) || pj.tmuxDragEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
 			continue
 		}
 		pj.handle(ev)

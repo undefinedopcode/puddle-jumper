@@ -67,7 +67,7 @@ func (pj *jumper) menuBar() ([]zp.MenuBarItem, map[string]func()) {
 		sep,
 		cmd(cmdSettings, "&Settings…"),
 		sep,
-		item("quit", "&Quit", pj.quit),
+		cmd(cmdQuit, "&Quit"),
 	}}
 
 	paneAction := func(id, label, keys string, f func(p *pane)) zp.MenuBarItem {

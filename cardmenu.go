@@ -112,6 +112,13 @@ func (pj *jumper) cardEvent(ev zp.Event) bool {
 			}
 			return true
 		}
+		if e.Button == zp.ButtonMiddle && strings.HasSuffix(e.ID, ".card") {
+			// Closes it, as PuddleJumper's cards and tabs do.
+			if w, i := pj.tabOf(e.ID); w != nil {
+				pj.closeTab(w.tabs[i])
+			}
+			return true
+		}
 		switch e.ID {
 		case "rename.ok":
 			pj.finishRename()

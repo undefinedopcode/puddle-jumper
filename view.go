@@ -241,6 +241,9 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 	}
 	// Always in a stack, the find bar over it when open, or a region
 	// screenshot's capture: the terminal keeps its place in the tree.
+	if m := pj.termMenuOpen; m != nil && m.pane == p {
+		term.PopoverAt(true, m.x, m.y, pj.termMenuItems(p))
+	}
 	layers := []*zp.El{term}
 	switch f := pj.freeze; {
 	case p == pj.shooting:

@@ -223,10 +223,15 @@ func (pj *jumper) endFreeze() {
 	}
 }
 
-// checkFreeze ends a region screenshot whose pane isn't shown now.
+// checkFreeze ends a region screenshot whose pane isn't shown now, and
+// closes a terminal menu's.
 func (pj *jumper) checkFreeze() {
-	if f := pj.freeze; f != nil && (f.tab != pj.current() || f.tab.root.find(f.pane.id) == nil) {
+	shown := func(p *pane) bool { t := pj.current(); return t != nil && t.root.find(p.id) != nil }
+	if f := pj.freeze; f != nil && (f.tab != pj.current() || !shown(f.pane)) {
 		pj.freeze = nil
+	}
+	if m := pj.termMenuOpen; m != nil && !shown(m.pane) {
+		pj.termMenuOpen = nil
 	}
 }
 

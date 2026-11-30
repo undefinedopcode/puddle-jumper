@@ -105,6 +105,7 @@ func (pj *jumper) palEntries() []palEntry {
 	cmd(cmdZoomOut, "Zoom Out", "View", "font size smaller")
 	cmd(cmdZoomReset, "Reset Zoom", "View", "font size")
 	cmd(cmdSettings, "Settings…", "App", "preferences options profiles scheme font")
+	cmd(cmdQuit, "Quit", "App", "exit close")
 	return es
 }
 
