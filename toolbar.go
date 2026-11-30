@@ -11,8 +11,7 @@ import (
 // puts it in a bar of its own when the compositor draws the frame): New
 // Tab with a profile menu, Close Tab, the splits, Copy and Paste, the
 // zoom with the size between, and at the far end what needs you (the
-// inbox) and Settings; Find beside Copy and Paste. Screenshots join it
-// when they exist.
+// inbox) and Settings; Find and Screenshot beside Copy and Paste.
 
 var (
 	iconNew      = lucide("plus")
@@ -74,6 +73,7 @@ func (pj *jumper) toolbar(t *zp.Theme) *zp.El {
 		disable(zp.IconButton(t, "tb.copy", iconCopy).Tooltip("Copy (Ctrl+Shift+C)"), none),
 		disable(zp.IconButton(t, "tb.paste", iconPaste).Tooltip("Paste (Ctrl+Shift+V)"), none),
 		disable(button("find", iconFind, "Find", cmdFind), none),
+		disable(button("screenshot", iconCamera, "Screenshot a region", cmdShotRegion), none),
 		sep(),
 		button("zoom-out", iconZoomOut, "Zoom out", cmdZoomOut),
 		size,
@@ -99,7 +99,7 @@ func (pj *jumper) toolbarEvent(ev zp.Event) bool {
 		cmd, ok := map[string]string{
 			"tb.close-tab": cmdCloseTab, "tb.split-right": cmdSplitRight, "tb.split-down": cmdSplitDown,
 			"tb.zoom-out": cmdZoomOut, "tb.zoom-in": cmdZoomIn, "tb.zoom-reset": cmdZoomReset,
-			"tb.settings": cmdSettings, "tb.sidebar": cmdToggleSidebar, "tb.find": cmdFind,
+			"tb.settings": cmdSettings, "tb.sidebar": cmdToggleSidebar, "tb.find": cmdFind, "tb.screenshot": cmdShotRegion,
 		}[e.ID]
 		switch {
 		case ok:
@@ -234,8 +234,16 @@ func (pj *jumper) statusBar(t *zp.Theme) *zp.El {
 		info = append(info, pj.settings.resolve(p.profile).scheme)
 		right = strings.Join(info, "   ·   ")
 	}
+	leftEl := zp.Text(left).Ellipsis().Shrink(1).MinW(zp.Px(0))
+	if pj.shot != nil { // for ten seconds after a screenshot
+		leftEl = zp.Row(
+			zp.Text("Screenshot copied to the clipboard").Shrink(0),
+			zp.Text("Save…").ID("shot.save").Fg(t.Accent).Cursor(zp.CursorPointer).Shrink(0).
+				Hover(func(s *zp.Style) { s.Foreground = t.Text }).Tooltip("Save it as a PNG file"),
+		).Gap(10).Align(zp.Center).Shrink(1).MinW(zp.Px(0))
+	}
 	return zp.Row(
-		zp.Text(left).Ellipsis().Shrink(1).MinW(zp.Px(0)),
+		leftEl,
 		zp.Spacer(),
 		zp.Text(right).Shrink(0).Margin(0, 0, 0, 16),
 	).ID("statusbar").Align(zp.Center).H(zp.Px(24)).Padding(0, 12).Shrink(0).

@@ -239,12 +239,18 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 		pad := pj.settings.Padding
 		term.Padding(pad*0.75, pad+2+x[0], pad*0.75+x[1], pad+2)
 	}
-	// Always in a stack, the find bar over it when open: the terminal
-	// keeps its place in the tree either way.
-	over := zp.Stack(term).Grow(1)
-	if p.finding != nil {
-		over = zp.Stack(term, pj.findBar(t, p)).Grow(1)
+	// Always in a stack, the find bar over it when open, or a region
+	// screenshot's capture: the terminal keeps its place in the tree.
+	layers := []*zp.El{term}
+	switch f := pj.freeze; {
+	case p == pj.shooting:
+		term.Scrollbar(zp.TermBarHidden) // left out of the capture
+	case f != nil && f.pane == p:
+		layers = append(layers, pj.freezeLayers(f)...)
+	case p.finding != nil:
+		layers = append(layers, pj.findBar(t, p))
 	}
+	over := zp.Stack(layers...).Grow(1)
 	pane := zp.Col(
 		strip,
 		over,

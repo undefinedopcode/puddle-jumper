@@ -58,11 +58,18 @@ type jumper struct {
 	spaces  []*workspace
 	cur     int // the workspace shown
 	nextID  int
-	title   string  // the window's, as last set
-	focusTo string  // the pane to give the keyboard, after the next Show
-	saved   string  // the session as last written
-	winW    float32 // the window's content size, logical px (Resize)
-	winH    float32
+	title   string // the window's, as last set
+	focusTo string // the pane to give the keyboard, after the next Show
+
+	// Screenshots (shot.go).
+	shooting   *pane      // being captured, without its scrollbar and find bar
+	shotRegion bool       // for a region to be dragged out of
+	freeze     *frozen    // a region being dragged out
+	shot       *shotOffer // the last, offered to be saved
+	shotGen    int
+	saved      string  // the session as last written
+	winW       float32 // the window's content size, logical px (Resize)
+	winH       float32
 }
 
 // pendingPaste is a paste held back for the user to confirm.
@@ -107,6 +114,8 @@ const (
 	cmdPrevSpace  = "prev-workspace"
 	cmdPalette    = "palette"
 	cmdFind       = "find"
+	cmdShotRegion = "screenshot-region"
+	cmdShotTerm   = "screenshot"
 )
 
 // post runs f on run's goroutine, which owns the app's state.
@@ -142,6 +151,8 @@ var shortcuts = []zp.Shortcut{
 	{ID: cmdZoomReset, Key: '0', Mods: zp.ModCtrl},
 	{ID: cmdToggleSidebar, Key: 'b', Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdFind, Key: 'f', Mods: zp.ModCtrl | zp.ModShift},
+	{ID: cmdShotRegion, Key: 's', Mods: zp.ModCtrl | zp.ModShift},
+	{ID: cmdShotTerm, Key: 'p', Mods: zp.ModCtrl | zp.ModShift},
 }
 
 func (pj *jumper) id(prefix string) string {
@@ -447,6 +458,8 @@ func (pj *jumper) command(id string) {
 		pj.closePane(t, t.focus)
 	case cmdFind:
 		pj.openFind(t)
+	case cmdShotRegion, cmdShotTerm:
+		pj.startShot(t, id == cmdShotRegion)
 	case cmdNextPane, cmdPrevPane:
 		ls := t.root.leaves()
 		i := slices.Index(ls, t.focus)
@@ -478,6 +491,7 @@ func (pj *jumper) run() {
 	pj.watchTmuxSessions()
 	for {
 		pj.watchPrograms()
+		pj.checkFreeze()
 		pj.win.Show(pj.view())
 		if pj.focusTo != "" {
 			pj.win.Focus(pj.focusTo) // after Show: the pane may be new
@@ -498,7 +512,7 @@ func (pj *jumper) run() {
 			}
 			ev = e
 		}
-		if pj.menuEvent(ev) || pj.findEvent(ev) || pj.tmuxCloseEvent(ev) || pj.tmuxDragEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
+		if pj.menuEvent(ev) || pj.shotEvent(ev) || pj.findEvent(ev) || pj.tmuxCloseEvent(ev) || pj.tmuxDragEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
 			continue
 		}
 		pj.handle(ev)

@@ -8,7 +8,7 @@ import (
 
 // The menu bar, as PuddleJumper's, in the desktop's global menu (KDE
 // Plasma's panel): File, Edit, View, Workspace, tmux and Help. Servers
-// come with remote sessions; screenshots when they exist.
+// come with remote sessions.
 
 // menuBar is the menus as things are now, and what each item runs.
 func (pj *jumper) menuBar() ([]zp.MenuBarItem, map[string]func()) {
@@ -85,6 +85,9 @@ func (pj *jumper) menuBar() ([]zp.MenuBarItem, map[string]func()) {
 		paneAction("paste", "&Paste", "Ctrl+Shift+V", func(p *pane) { pj.win.Paste(p.id) }),
 		sep,
 		disabled(cmd(cmdFind, "&Find…"), none),
+		sep,
+		disabled(cmd(cmdShotRegion, "Screenshot &Region…"), none),
+		disabled(cmd(cmdShotTerm, "Screenshot &Terminal"), none),
 	}}
 
 	var groups []zp.MenuBarItem
