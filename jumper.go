@@ -506,6 +506,18 @@ func (pj *jumper) handle(ev zp.Event) {
 		}
 	case zp.TerminalActivity:
 		pj.unseen(e.ID)
+	case zp.TerminalStatus:
+		if _, _, p := pj.paneOf(e.ID); p != nil {
+			p.setStatus(e)
+		}
+	case zp.TerminalReset: // a reset program's records go
+		if _, _, p := pj.paneOf(e.ID); p != nil {
+			p.status = nil
+		}
+	case zp.TerminalTyped:
+		if _, _, p := pj.paneOf(e.ID); p != nil {
+			p.markSeen()
+		}
 	case zp.TerminalBell:
 		if _, t, _ := pj.paneOf(e.ID); t != nil && t != pj.current() {
 			pj.unseen(e.ID)

@@ -19,7 +19,9 @@ func styleSheet(s *Settings) *zp.StyleSheet {
 .split.vertical > .divider { width: auto; height: %[1]gpx }
 .split > .divider:hover, .split > .divider:active { opacity: 1 }
 .pane-buttons { opacity: 0 }
-.pane:hover .pane-buttons { opacity: 1 }
+.pane:hover .pane-buttons, .pane.active .pane-buttons { opacity: 1 }
+.card .card-close { opacity: 0 }
+.card:hover .card-close { opacity: 1 }
 `, s.PaneGap))
 }
 
@@ -154,25 +156,30 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 		return zp.IconButton(t, p.id+"."+what, icon).Size(12).Tooltip(tip)
 	}
 	strip := zp.Row(
+		zp.Icon(protocolIcon(p), 14).Fg(titleFg).Shrink(0),
 		zp.Text(title).Size(12).Fg(titleFg).Ellipsis().Shrink(1).MinW(zp.Px(0)),
-		zp.Text(shortDir(p.cwd)).Size(12).Fg(t.TextDim).Ellipsis().Shrink(2).MinW(zp.Px(0)),
+		zp.Text(shortDir(dirOf(p))).Size(12).Fg(t.TextDim).Ellipsis().Shrink(2).MinW(zp.Px(0)),
 		zp.Row().Grow(1),
 		zp.Row(
 			button("split-right", zp.IconColumns, "Split right (Ctrl+Shift+E)"),
 			button("split-down", zp.IconRows, "Split down (Ctrl+Shift+O)"),
 			button("close", zp.IconClose, "Close pane (Ctrl+Shift+X)"),
-		).Class("pane-buttons").Gap(2),
-	).Align(zp.Center).Gap(10).H(zp.Px(30)).Padding(0, 6, 0, 12)
+		).Class("pane-buttons").Gap(2).Transition(t.Transition),
+	).Align(zp.Center).Gap(8).H(zp.Px(30)).Padding(0, 6, 0, 10)
 
 	border := t.Border
 	if focused && len(tb.root.leaves()) > 1 {
 		border = t.Accent.WithAlpha(0.7)
 	}
-	return zp.Col(
+	pane := zp.Col(
 		strip,
 		pj.terminal(p),
 	).Class("pane").Grow(1).Padding(0, 4, 4, 4).
 		Bg(t.Surface).Radius(10).Border(1, border)
+	if focused {
+		pane.Class("active") // its buttons stay shown
+	}
+	return pane
 }
 
 // terminal is a pane's terminal, as its profile and the settings say.
@@ -183,7 +190,7 @@ func (pj *jumper) terminal(p *pane) *zp.El {
 		Scheme(pj.scheme(r.scheme)).Font(r.font).Size(pointsToPx(r.size)).
 		LineSpacing(s.LineSpacing).MinContrast(s.MinContrast).BgOpacity(s.Opacity).
 		BoldBright(s.BoldBright).CursorBlink(blinks[s.CursorBlink]).
-		PasteConfirm(s.ConfirmPaste).PasteTrim(s.TrimPaste).
+		PasteConfirm(s.ConfirmPaste).PasteTrim(s.TrimPaste).ReportTyping(p.wantsTyping()).
 		Grow(1).Padding(s.Padding*0.75, s.Padding+2).Radius(7)
 }
 
@@ -191,17 +198,30 @@ func (pj *jumper) terminal(p *pane) *zp.El {
 // pane, and its title.
 func (pj *jumper) card(tb *tab, shown bool) *zp.El {
 	t := pj.ct
-	title := tabTitle(tb)
-	var label []*zp.El
-	if tb.unseen {
-		label = append(label, zp.Dot(t.Accent, 6).Tooltip("Output since you last looked"))
+	// The title row: the protocol icon, the title in bold, and on the
+	// right a dot for unseen output and the close button (on hover).
+	row := []*zp.El{
+		zp.Icon(protocolIcon(tb.focus), 14).Shrink(0),
+		zp.Text(tabTitle(tb)).Size(12).Bold().Ellipsis().Grow(1).MinW(zp.Px(0)),
 	}
-	label = append(label, zp.Text(title).Size(12).Ellipsis().Grow(1).MinW(zp.Px(0)))
-	label = append(label, zp.IconButton(t, tb.id+".close-tab", zp.IconClose).Size(12).Tooltip("Close tab (Ctrl+Shift+W)"))
+	if tb.unseen {
+		row = append(row, zp.Dot(t.Accent, 7).Tooltip("Output since you last looked"))
+	}
+	row = append(row, zp.IconButton(t, tb.id+".close-tab", zp.IconClose).Size(12).
+		Class("card-close").Transition(t.Transition).Tooltip("Close tab (Ctrl+Shift+W)"))
+	preview := pj.thumb(tb, tb.root).H(zp.Px(pj.thumbH()))
+	if r := tabStatus(tb); r != nil {
+		preview = zp.Stack(preview,
+			zp.Col(zp.Row(statusPill(r, t.Accent)).MinW(zp.Px(0))).Align(zp.Start).Padding(5)).H(zp.Px(pj.thumbH()))
+	}
 	card := zp.Col(
-		pj.thumb(tb, tb.root).H(zp.Px(pj.thumbH())),
-		zp.Row(label...).Align(zp.Center).Gap(4),
-	).ID(tb.id+".card").Gap(6).Padding(cardPad).Radius(6).Border(2, zp.Transparent).Cursor(zp.CursorPointer).
+		preview,
+		zp.Col(
+			zp.Row(row...).Align(zp.Center).Gap(6).H(zp.Px(18)),
+			// What it is: the program running, and where.
+			zp.Text(tabDetail(tb)).Size(11).Fg(t.TextDim).Ellipsis().MinW(zp.Px(0)).Margin(0, 0, 0, 20),
+		).Gap(1),
+	).ID(tb.id+".card").Class("card").Gap(6).Padding(cardPad).Radius(6).Border(2, zp.Transparent).Cursor(zp.CursorPointer).
 		Bg(t.Surface).Transition(t.Transition / 2)
 	if shown {
 		card.Bg(t.Surface.Mix(t.Accent, 0.22)).Border(2, t.Accent)
@@ -213,6 +233,24 @@ func (pj *jumper) card(tb *tab, shown bool) *zp.El {
 		card.PopoverAt(true, m.x, m.y, pj.cardMenu(tb))
 	}
 	return card
+}
+
+// tabDetail is a card's second line, as PuddleJumper's: the program in
+// the focused pane's foreground (if it isn't the shell at its prompt),
+// and its directory.
+func tabDetail(tb *tab) string {
+	p := tb.focus
+	if p == nil {
+		return ""
+	}
+	dir := shortDir(dirOf(p))
+	if prog, ok := busyOf(p); ok && prog != "" {
+		if dir == "" {
+			return prog
+		}
+		return prog + " · " + dir
+	}
+	return dir
 }
 
 // The sidebar's spacing: its padding, and a card's.
