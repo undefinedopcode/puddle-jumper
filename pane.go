@@ -11,9 +11,10 @@ type pane struct {
 	parent *pane
 
 	// A leaf.
-	term  *ghostty.Terminal
-	title string
-	cwd   string
+	term    *ghostty.Terminal
+	profile string // its ID
+	title   string
+	cwd     string
 
 	// A split: a takes ratio of the space.
 	vertical bool

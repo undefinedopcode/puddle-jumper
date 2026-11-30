@@ -12,19 +12,27 @@ import (
 // jumper is the app: its window and tabs. It runs on its own goroutine
 // (run), reading the window's events and showing the view after each.
 type jumper struct {
-	app    *zp.App
-	win    *zp.Window
-	theme  *zp.Theme
-	scheme zp.ColorScheme
-	font   string
-	size   float32
-	cmd    []string // the program for new panes; empty: the user's shell
+	app      *zp.App
+	win      *zp.Window
+	theme    *zp.Theme
+	settings *Settings
+	cmd      []string // a program for every new pane, from the command line
+	warned   map[string]bool
+
+	paste       *pendingPaste // a multi-line paste waiting to be confirmed
+	profileMenu bool          // the New Tab button's menu is open
 
 	tabs    []*tab
 	active  int
 	nextID  int
 	title   string // the window's, as last set
 	focusTo string // the pane to give the keyboard, after the next Show
+}
+
+// pendingPaste is a paste held back for the user to confirm.
+type pendingPaste struct {
+	pane string
+	text string
 }
 
 // tab is a tree of panes, one of which has the keyboard.
@@ -70,25 +78,43 @@ func (pj *jumper) id(prefix string) string {
 	return prefix + strconv.Itoa(pj.nextID)
 }
 
-// newPane starts a terminal, in the focused pane's directory if there is
-// one.
-func (pj *jumper) newPane() (*pane, error) {
-	o := ghostty.Options{Command: pj.cmd}
-	if f := pj.focused(); f != nil {
-		o.Dir = f.cwd
-		if o.Dir == "" {
-			o.Dir = f.term.Cwd()
-		}
+// newPane starts a terminal with a profile ("": the default), in dir
+// if it's set, or else the profile's directory.
+func (pj *jumper) newPane(profile, dir string) (*pane, error) {
+	r := pj.settings.resolve(profile)
+	o := ghostty.Options{Command: r.command, Dir: r.dir, Scrollback: pj.settings.Scrollback}
+	if pj.cmd != nil {
+		o.Command = pj.cmd
+	}
+	if dir != "" {
+		o.Dir = dir
 	}
 	term, err := ghostty.Start(o)
 	if err != nil {
 		return nil, err
 	}
-	return &pane{id: pj.id("pane"), term: term}, nil
+	return &pane{id: pj.id("pane"), profile: r.profile, term: term}, nil
 }
 
-func (pj *jumper) newTab() error {
-	p, err := pj.newPane()
+// dirOf is where a pane's shell is now.
+func dirOf(p *pane) string {
+	if p == nil {
+		return ""
+	}
+	if p.cwd != "" {
+		return p.cwd
+	}
+	return p.term.Cwd()
+}
+
+// newTab opens a tab with a profile ("": the default): in the profile's
+// directory if it has one, or else the focused pane's.
+func (pj *jumper) newTab(profile string) error {
+	dir := ""
+	if pr := pj.settings.profile(profile); pr.Dir == nil {
+		dir = dirOf(pj.focused())
+	}
+	p, err := pj.newPane(profile, dir)
 	if err != nil {
 		return err
 	}
@@ -136,7 +162,7 @@ func (pj *jumper) split(vertical bool) error {
 		return nil
 	}
 	old := t.focus
-	p, err := pj.newPane()
+	p, err := pj.newPane(old.profile, dirOf(old)) // the new pane is like its neighbour
 	if err != nil {
 		return err
 	}
@@ -233,7 +259,7 @@ func (pj *jumper) command(id string) {
 	var err error
 	switch id {
 	case cmdNewTab:
-		err = pj.newTab()
+		err = pj.newTab("")
 	case cmdCloseTab:
 		pj.closeTab(pj.active)
 	case cmdNextTab:
@@ -280,6 +306,23 @@ func (pj *jumper) run() {
 			switch {
 			case e.ID == "new":
 				pj.command(cmdNewTab)
+			case e.ID == "new.menu":
+				pj.profileMenu = !pj.profileMenu
+			case strings.HasPrefix(e.ID, "profile."):
+				pj.profileMenu = false
+				if err := pj.newTab(strings.TrimPrefix(e.ID, "profile.")); err != nil {
+					pj.win.SetTitle(fmt.Sprint("PuddleJumper: ", err))
+				}
+			case e.ID == "paste.ok", e.ID == "paste", e.ID == "paste.cancel":
+				if pp := pj.paste; pp != nil && e.ID == "paste.ok" {
+					if _, p := pj.paneOf(pp.pane); p != nil {
+						p.term.Paste(pp.text)
+					}
+				}
+				pj.paste = nil
+				if t := pj.current(); t != nil {
+					pj.focus(t, t.focus) // back from the dialog
+				}
 			case strings.HasSuffix(e.ID, ".close-tab"):
 				pj.closeTab(pj.tabOf(e.ID))
 			case strings.HasSuffix(e.ID, ".card"):
@@ -295,6 +338,12 @@ func (pj *jumper) run() {
 			if ti, p := pj.paneOf(e.ID); p != nil && p.leaf() && ti == pj.active {
 				pj.tabs[ti].focus = p
 			}
+		case zp.Dismiss:
+			if e.ID == "new.menu" {
+				pj.profileMenu = false
+			}
+		case zp.TerminalPaste:
+			pj.paste = &pendingPaste{pane: e.ID, text: e.Text}
 		case zp.SplitChanged:
 			if _, p := pj.paneOf(e.ID); p != nil {
 				p.ratio = e.Ratio

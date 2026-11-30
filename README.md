@@ -47,5 +47,30 @@ use (
 Dragging the gap between panes resizes them; a pane's buttons (split,
 close) show while the pointer is over it.
 
-Flags: `-font`, `-size`, `-scheme` (a built-in scheme, or `System` to follow
-the desktop's accent), `-tabs N`, and a command to run instead of your shell.
+Flags: `-font`, `-size`, `-scheme` and `-profile` (by name or ID) override
+the settings for one run; `-tabs N` opens several tabs; and a command after
+the flags runs in every new pane in place of the profile's shell.
+`PUDDLEJUMPER_SHELL` also overrides every profile's shell, as in PuddleJumper.
+
+## Settings and profiles
+
+Settings live in `~/.config/puddle-jumper/settings.json`, written on the
+first run. If PuddleJumper's `~/.config/puddlejumper/puddlejumper.conf`
+exists then, its appearance, paste, scrollback and window settings and its
+profiles are taken from it (profiles keep their IDs). Its workspaces,
+servers and saved session aren't yet.
+
+A **profile** overrides some of the global settings for the terminals
+opened with it: `scheme`, `font`, `fontSize`, `shell` with `args`, and `dir`
+(where its tabs start). Anything it leaves out follows the global
+setting, so changing that changes every profile that doesn't override it.
+New Tab opens `defaultProfile`; the ▾ beside the sidebar's + opens a tab
+with another. A split opens with the same profile, in the same directory,
+as the pane it splits.
+
+`scheme` is `System` (built from the desktop's accent), a built-in scheme
+(Catppuccin, Dracula, Gruvbox, Nord, Tokyo Night and more), or the name of
+a scheme file: Konsole `.colorscheme` files are found in
+`~/.local/share/puddle-jumper/color-schemes`, PuddleJumper's and Konsole's
+scheme directories and qtermwidget's, and Ghostty themes in
+`~/.config/ghostty/themes`.

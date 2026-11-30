@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,13 +13,15 @@ import (
 // style is what's easier said as a style sheet: the gaps between panes
 // (a split's divider, lit only while it's hovered or dragged), and pane
 // buttons that show while the pointer is over the pane.
-var style = zp.MustStyleSheet(`
-.split > .divider { width: 8px; opacity: 0 }
-.split.vertical > .divider { width: auto; height: 8px }
+func styleSheet(s *Settings) *zp.StyleSheet {
+	return zp.MustStyleSheet(fmt.Sprintf(`
+.split > .divider { width: %[1]gpx; opacity: 0 }
+.split.vertical > .divider { width: auto; height: %[1]gpx }
 .split > .divider:hover, .split > .divider:active { opacity: 1 }
 .pane-buttons { opacity: 0 }
 .pane:hover .pane-buttons { opacity: 1 }
-`)
+`, s.PaneGap))
+}
 
 // view is the window's content: the sidebar of tab cards, and the tabs'
 // panes (all of them, the other tabs hidden, so they keep running and
@@ -29,16 +33,60 @@ func (pj *jumper) view() *zp.El {
 		cards = append(cards, pj.card(i, tb))
 		bodies = append(bodies, zp.Col(pj.paneView(tb, tb.root)).Grow(1).Hidden(i != pj.active))
 	}
+	var items []*zp.El
+	for _, p := range pj.settings.Profiles {
+		label := p.Name
+		if p.ID == pj.settings.DefaultProfile {
+			label += "  ★"
+		}
+		items = append(items, zp.MenuItem(t, "profile."+p.ID, label, ""))
+	}
 	cards = append(cards, zp.Row(
-		zp.IconButton(t, "new", zp.IconPlus).Tooltip("New tab (Ctrl+Shift+T)"),
+		zp.SplitButton(t, "new", zp.Icon(zp.IconPlus, 14), pj.profileMenu, zp.Menu(t, items...)).
+			Tooltip("New tab (Ctrl+Shift+T); ▾ for a profile"),
 	).Justify(zp.Center))
 
-	sidebar := zp.Scroll(zp.Col(cards...).Gap(8).Padding(10)).W(zp.Px(220))
-	return zp.Row(
+	sidebar := zp.Scroll(zp.Col(cards...).Gap(8).Padding(10)).W(zp.Px(pj.settings.SidebarWidth))
+	main := zp.Row(
 		sidebar,
 		zp.Stack(bodies...).Grow(1).Margin(0, 10, 10, 0),
 	).Grow(1)
+	return zp.Stack(main, pj.pasteBox()).Grow(1)
 }
+
+// pasteBox asks before a paste of several lines goes to a terminal.
+func (pj *jumper) pasteBox() *zp.El {
+	m := zp.Message{Title: "Paste several lines?",
+		Buttons: []zp.MessageButton{
+			{ID: "paste.cancel", Label: "Cancel"},
+			{ID: "paste.ok", Label: "Paste", Kind: zp.ButtonPrimary, Default: true},
+		}}
+	if pp := pj.paste; pp != nil {
+		lines := strings.Split(strings.TrimRight(pp.text, "\r\n"), "\n")
+		m.Text = fmt.Sprintf("The text has %d lines; a shell may run each one as a command.", len(lines))
+		if len(lines) > 8 {
+			lines = append(lines[:8], "…")
+		}
+		m.Detail = strings.Join(lines, "\n")
+	}
+	return zp.MessageBox(pj.theme, "paste", pj.paste != nil, m)
+}
+
+// scheme is a pane's color scheme by name; a missing one is the
+// desktop's, with a warning (once).
+func (pj *jumper) scheme(name string) zp.ColorScheme {
+	if cs, ok := lookupScheme(name, pj.theme); ok {
+		return cs
+	}
+	if !pj.warned[name] {
+		pj.warned[name] = true
+		log.Printf("puddle-jumper: no color scheme %q; using System", name)
+	}
+	cs, _ := lookupScheme("System", pj.theme)
+	return cs
+}
+
+var blinks = map[string]zp.TermBlink{"program": zp.TermBlinkProgram, "on": zp.TermBlinkOn, "off": zp.TermBlinkOff}
 
 // paneView is a pane: a split's two, or a terminal in a card.
 func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
@@ -75,11 +123,21 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 	}
 	return zp.Col(
 		strip,
-		zp.Terminal(t, p.id, p.term).
-			Scheme(pj.scheme).Font(pj.font).Size(pj.size).
-			Grow(1).Padding(6, 10).Radius(7),
+		pj.terminal(p),
 	).Class("pane").Grow(1).Padding(0, 4, 4, 4).
 		Bg(t.Surface).Radius(10).Border(1, border)
+}
+
+// terminal is a pane's terminal, as its profile and the settings say.
+func (pj *jumper) terminal(p *pane) *zp.El {
+	s := pj.settings
+	r := s.resolve(p.profile)
+	return zp.Terminal(pj.theme, p.id, p.term).
+		Scheme(pj.scheme(r.scheme)).Font(r.font).Size(r.size).
+		LineSpacing(s.LineSpacing).MinContrast(s.MinContrast).BgOpacity(s.Opacity).
+		BoldBright(s.BoldBright).CursorBlink(blinks[s.CursorBlink]).
+		PasteConfirm(s.ConfirmPaste).PasteTrim(s.TrimPaste).
+		Grow(1).Padding(s.Padding*0.75, s.Padding+2).Radius(7)
 }
 
 // card is a tab's place in the sidebar: a live thumbnail of its focused

@@ -1,0 +1,245 @@
+package main
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+)
+
+// Settings are the app's, stored as JSON in the user's config directory
+// (settings.json under puddle-jumper). Fields missing from the file keep
+// their defaults, so it can be edited by hand and stay small.
+type Settings struct {
+	Font        string  `json:"font"`
+	FontSize    float32 `json:"fontSize"`
+	Scheme      string  `json:"scheme"`      // a scheme's name; "System" follows the desktop's accent
+	LineSpacing float32 `json:"lineSpacing"` // the cell height, in line heights
+	MinContrast float64 `json:"minContrast"` // 1: off
+	Opacity     float32 `json:"opacity"`     // the terminals' background
+	BoldBright  bool    `json:"boldBright"`
+	CursorBlink string  `json:"cursorBlink"` // "program", "on" or "off"
+	Padding     float32 `json:"padding"`     // around a terminal's text
+	PaneGap     float32 `json:"paneGap"`
+	Scrollback  int     `json:"scrollback"`
+
+	ConfirmPaste bool `json:"confirmMultilinePaste"`
+	TrimPaste    bool `json:"trimPaste"`
+
+	SidebarWidth float32 `json:"sidebarWidth"`
+	Window       struct {
+		Width     float32 `json:"width"`
+		Height    float32 `json:"height"`
+		Maximized bool    `json:"maximized,omitempty"`
+	} `json:"window"`
+
+	Profiles       []Profile `json:"profiles"`
+	DefaultProfile string    `json:"defaultProfile"`
+}
+
+// Profile is a named set of overrides for the terminals opened with it.
+// A field left out inherits the global setting.
+type Profile struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Scheme   *string  `json:"scheme,omitempty"`
+	Font     *string  `json:"font,omitempty"`
+	FontSize *float32 `json:"fontSize,omitempty"`
+	Shell    *string  `json:"shell,omitempty"` // the program; its arguments are Args
+	Args     []string `json:"args,omitempty"`
+	Dir      *string  `json:"dir,omitempty"` // where new tabs start
+}
+
+func defaultSettings() *Settings {
+	s := &Settings{
+		Font: "monospace", FontSize: 13, Scheme: "System",
+		LineSpacing: 1, MinContrast: 1, Opacity: 1,
+		CursorBlink: "program", Padding: 8, PaneGap: 8, Scrollback: 10000,
+		ConfirmPaste: true, SidebarWidth: 220,
+	}
+	s.Window.Width, s.Window.Height = 1100, 680
+	return s
+}
+
+// fix keeps the settings usable whatever the file said: values in range,
+// and a default profile that exists.
+func (s *Settings) fix() {
+	d := defaultSettings()
+	if s.Font == "" {
+		s.Font = d.Font
+	}
+	if s.FontSize < 4 || s.FontSize > 96 {
+		s.FontSize = d.FontSize
+	}
+	if s.Scheme == "" {
+		s.Scheme = d.Scheme
+	}
+	if s.LineSpacing < 0.5 || s.LineSpacing > 3 {
+		s.LineSpacing = 1
+	}
+	s.MinContrast = max(1, min(s.MinContrast, 21))
+	s.Opacity = max(0, min(s.Opacity, 1))
+	s.Padding = max(0, min(s.Padding, 64))
+	s.PaneGap = max(2, min(s.PaneGap, 64))
+	if s.Scrollback <= 0 {
+		s.Scrollback = d.Scrollback
+	}
+	s.SidebarWidth = max(140, min(s.SidebarWidth, 600))
+	if s.Window.Width < 480 || s.Window.Height < 300 {
+		s.Window = d.Window
+	}
+	seen := map[string]bool{}
+	ps := s.Profiles[:0]
+	for _, p := range s.Profiles {
+		if p.ID == "" || seen[p.ID] {
+			p.ID = newID()
+		}
+		seen[p.ID] = true
+		if p.Name == "" {
+			p.Name = "Profile"
+		}
+		ps = append(ps, p)
+	}
+	s.Profiles = ps
+	if len(s.Profiles) == 0 {
+		s.Profiles = []Profile{{ID: newID(), Name: "Default"}}
+	}
+	if !seen[s.DefaultProfile] {
+		s.DefaultProfile = s.Profiles[0].ID
+	}
+}
+
+// profile is the profile with this ID; a missing one is the default.
+func (s *Settings) profile(id string) *Profile {
+	for i := range s.Profiles {
+		if s.Profiles[i].ID == id {
+			return &s.Profiles[i]
+		}
+	}
+	for i := range s.Profiles {
+		if s.Profiles[i].ID == s.DefaultProfile {
+			return &s.Profiles[i]
+		}
+	}
+	return &s.Profiles[0]
+}
+
+// resolved is what a terminal opened with a profile gets.
+type resolved struct {
+	profile string // its ID
+	font    string
+	size    float32
+	scheme  string
+	command []string // empty: the user's shell
+	dir     string
+}
+
+// resolve applies profile id over the global settings. It's done each
+// time a terminal is shown, so a global change reaches every profile
+// that doesn't override it.
+func (s *Settings) resolve(id string) resolved {
+	p := s.profile(id)
+	r := resolved{profile: p.ID, font: s.Font, size: s.FontSize, scheme: s.Scheme}
+	if p.Font != nil && *p.Font != "" {
+		r.font = *p.Font
+	}
+	if p.FontSize != nil && *p.FontSize > 0 {
+		r.size = *p.FontSize
+	}
+	if p.Scheme != nil && *p.Scheme != "" {
+		r.scheme = *p.Scheme
+	}
+	if p.Shell != nil && *p.Shell != "" {
+		r.command = append([]string{*p.Shell}, p.Args...)
+	}
+	// As in PuddleJumper, an explicit per-run shell wins over profiles.
+	if sh := os.Getenv("PUDDLEJUMPER_SHELL"); sh != "" {
+		r.command = []string{sh}
+	}
+	if p.Dir != nil {
+		r.dir = expandHome(*p.Dir)
+	}
+	return r
+}
+
+func newID() string {
+	var b [4]byte
+	rand.Read(b[:])
+	return hex.EncodeToString(b[:])
+}
+
+func expandHome(p string) string {
+	if p == "~" || len(p) > 1 && p[:2] == "~/" {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, p[1:])
+		}
+	}
+	return p
+}
+
+// settingsPath is where the settings live.
+func settingsPath() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "puddle-jumper", "settings.json"), nil
+}
+
+// loadSettings reads the settings. The first time, with no file yet, it
+// takes what it can from PuddleJumper's config, and saves the result.
+// migrated says where from ("" if not).
+func loadSettings() (s *Settings, migrated string, err error) {
+	s = defaultSettings()
+	path, err := settingsPath()
+	if err != nil {
+		s.fix()
+		return s, "", err
+	}
+	b, err := os.ReadFile(path)
+	switch {
+	case err == nil:
+		if err := json.Unmarshal(b, s); err != nil {
+			s = defaultSettings()
+			s.fix()
+			return s, "", fmt.Errorf("%s: %w", path, err)
+		}
+		s.fix()
+		return s, "", nil
+	case !errors.Is(err, fs.ErrNotExist):
+		s.fix()
+		return s, "", err
+	}
+	if conf := puddleJumperConf(); conf != "" {
+		if err := migrate(s, conf); err == nil {
+			migrated = conf
+		}
+	}
+	s.fix()
+	return s, migrated, s.save()
+}
+
+// save writes the settings, replacing the file whole so a crash can't
+// leave half of it.
+func (s *Settings) save() error {
+	path, err := settingsPath()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
