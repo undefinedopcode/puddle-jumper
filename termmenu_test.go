@@ -26,31 +26,27 @@ func TestTermMenu(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 
-	// A right click in the terminal opens it there; outside, it closes.
-	if !pj.termMenuEvent(zp.Click{ID: p.id, Button: zp.ButtonRight, X: 30, Y: 40}) || pj.termMenuOpen == nil ||
-		pj.termMenuOpen.x != 30 || pj.termMenuOpen.y != 40 {
-		t.Fatalf("not opened: %+v", pj.termMenuOpen)
+	// zeropoint opens it on the terminal (a right click): its items are
+	// that pane's.
+	if !pj.termMenuEvent(zp.ContextMenuOpened{ID: p.id}) || pj.termMenuFor != p {
+		t.Fatalf("not opened: %v", pj.termMenuFor)
 	}
-	pj.view() // with the menu
-	pj.termMenuEvent(zp.Dismiss{ID: p.id})
-	if pj.termMenuOpen != nil {
-		t.Fatal("not dismissed")
-	}
+	pj.view()
 
 	// Items run the pane's commands.
-	pj.termMenuEvent(zp.Click{ID: p.id, Button: zp.ButtonRight})
+	pj.termMenuEvent(zp.ContextMenuOpened{ID: p.id})
 	pj.termMenuEvent(zp.Click{ID: "tm.split-right"})
-	if pj.termMenuOpen != nil || len(tb.root.leaves()) != 2 {
-		t.Fatalf("split: menu %v, panes %d", pj.termMenuOpen, len(tb.root.leaves()))
+	if pj.termMenuFor != nil || len(tb.root.leaves()) != 2 {
+		t.Fatalf("split: menu %v, panes %d", pj.termMenuFor, len(tb.root.leaves()))
 	}
-	pj.termMenuEvent(zp.Click{ID: p.id, Button: zp.ButtonRight})
+	pj.termMenuEvent(zp.ContextMenuOpened{ID: p.id})
 	pj.termMenuEvent(zp.Click{ID: "tm.find"})
 	if p.finding == nil {
 		t.Fatal("find didn't open on the menu's pane")
 	}
 
 	// Clear Scrollback leaves the prompt.
-	pj.termMenuEvent(zp.Click{ID: p.id, Button: zp.ButtonRight})
+	pj.termMenuEvent(zp.ContextMenuOpened{ID: p.id})
 	pj.termMenuEvent(zp.Click{ID: "tm.clear"})
 	deadline = time.Now().Add(3 * time.Second)
 	for p.term.Text() != "P$" && time.Now().Before(deadline) {

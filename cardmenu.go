@@ -9,11 +9,8 @@ import (
 
 // A tab card's context menu, as PuddleJumper's: Rename…, Close Tab,
 // Close Other Tabs, Move to Workspace (another, or a new one) and New Tab.
-
-type cardMenuState struct {
-	tab  *tab
-	x, y float32 // where it was opened, in the card
-}
+// zeropoint opens and closes it (El.ContextMenu); its items' clicks are
+// for the tab it opened on.
 
 type renameDraft struct {
 	tab  *tab
@@ -89,12 +86,13 @@ func (pj *jumper) moveTab(t *tab, to *workspace) {
 // reports whether ev was one.
 func (pj *jumper) cardEvent(ev zp.Event) bool {
 	switch e := ev.(type) {
-	case zp.Dismiss:
-		if m := pj.cardMenuOpen; m == nil || e.ID != m.tab.id+".card" {
+	case zp.ContextMenuOpened:
+		if !strings.HasSuffix(e.ID, ".card") {
 			return false
 		}
-		pj.cardMenuOpen = nil
-		pj.refocus()
+		if w, i := pj.tabOf(e.ID); w != nil {
+			pj.cardMenuFor = w.tabs[i]
+		}
 	case zp.TextChanged:
 		if pj.renaming == nil || e.ID != "rename.text" {
 			return false
@@ -106,12 +104,6 @@ func (pj *jumper) cardEvent(ev zp.Event) bool {
 		}
 		pj.finishRename()
 	case zp.Click:
-		if e.Button == zp.ButtonRight && strings.HasSuffix(e.ID, ".card") {
-			if w, i := pj.tabOf(e.ID); w != nil {
-				pj.cardMenuOpen = &cardMenuState{tab: w.tabs[i], x: e.X, y: e.Y}
-			}
-			return true
-		}
 		if e.Button == zp.ButtonMiddle && strings.HasSuffix(e.ID, ".card") {
 			// Closes it, as PuddleJumper's cards and tabs do.
 			if w, i := pj.tabOf(e.ID); w != nil {
@@ -128,12 +120,11 @@ func (pj *jumper) cardEvent(ev zp.Event) bool {
 			pj.refocus()
 			return true
 		}
-		m := pj.cardMenuOpen
-		if m == nil || !strings.HasPrefix(e.ID, "cm.") {
+		tb := pj.cardMenuFor
+		if tb == nil || !strings.HasPrefix(e.ID, "cm.") {
 			return false
 		}
-		pj.cardMenuOpen = nil
-		tb := m.tab
+		pj.cardMenuFor = nil
 		w, _ := pj.tabOf(tb.id)
 		if w == nil {
 			return true // closed since

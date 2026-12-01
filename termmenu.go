@@ -16,12 +16,6 @@ import (
 // saving the output, and the zoom. It opens where the click was, unless
 // the program in the terminal has the mouse (then the click is its).
 
-// termMenu is the open menu: the pane, and where it was opened.
-type termMenu struct {
-	pane *pane
-	x, y float32
-}
-
 // termMenuItems are the menu's items.
 func (pj *jumper) termMenuItems(p *pane) *zp.El {
 	t := pj.theme
@@ -59,26 +53,25 @@ func (pj *jumper) termMenuItems(p *pane) *zp.El {
 // was one of its.
 func (pj *jumper) termMenuEvent(ev zp.Event) bool {
 	switch e := ev.(type) {
-	case zp.Click:
-		if e.Button == zp.ButtonRight {
-			// A right click in a terminal comes with its own ID.
-			_, t, p := pj.paneOf(e.ID)
-			if p == nil || e.ID != p.id || !p.leaf() {
-				return false
-			}
-			if t == pj.current() {
-				pj.focus(t, p)
-				pj.termMenuOpen = &termMenu{pane: p, x: e.X, y: e.Y}
-			}
-			return true
+	case zp.ContextMenuOpened:
+		// zeropoint opened it (El.ContextMenu): the pane takes the
+		// keyboard, and the menu's clicks are its.
+		_, t, p := pj.paneOf(e.ID)
+		if p == nil || e.ID != p.id || !p.leaf() {
+			return false
 		}
+		if t == pj.current() {
+			pj.focus(t, p)
+			pj.termMenuFor = p
+		}
+	case zp.Click:
 		what, ok := strings.CutPrefix(e.ID, "tm.")
-		m := pj.termMenuOpen
+		m := pj.termMenuFor
 		if !ok || m == nil {
 			return false
 		}
-		pj.termMenuOpen = nil
-		_, t, p := pj.paneOf(m.pane.id)
+		pj.termMenuFor = nil
+		_, t, p := pj.paneOf(m.id)
 		if p == nil || t != pj.current() {
 			return true
 		}
@@ -95,11 +88,6 @@ func (pj *jumper) termMenuEvent(ev zp.Event) bool {
 		default: // a command's, by its name
 			pj.command(what)
 		}
-	case zp.Dismiss:
-		if m := pj.termMenuOpen; m == nil || e.ID != m.pane.id {
-			return false
-		}
-		pj.termMenuOpen = nil
 	default:
 		return false
 	}

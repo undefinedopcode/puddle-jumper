@@ -293,9 +293,7 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 	}
 	// Always in a stack, the find bar over it when open, or a region
 	// screenshot's capture: the terminal keeps its place in the tree.
-	if m := pj.termMenuOpen; m != nil && m.pane == p {
-		term.PopoverAt(true, m.x, m.y, pj.termMenuItems(p))
-	}
+	term.ContextMenu(func() *zp.El { return pj.termMenuItems(p) })
 	layers := []*zp.El{term}
 	switch f := pj.freeze; {
 	case p == pj.shooting:
@@ -420,9 +418,7 @@ func (pj *jumper) cardState(card *zp.El, tb *tab, shown bool) {
 		}
 		card.Hover(func(s *zp.Style) { s.Background = hover })
 	}
-	if m := pj.cardMenuOpen; m != nil && m.tab == tb {
-		card.PopoverAt(true, m.x, m.y, pj.cardMenu(tb))
-	}
+	card.ContextMenu(func() *zp.El { return pj.cardMenu(tb) })
 }
 
 // tabDetail is a card's second line, as PuddleJumper's: the program in

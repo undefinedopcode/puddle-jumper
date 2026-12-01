@@ -233,8 +233,8 @@ func (pj *jumper) checkFreeze() {
 	if f := pj.freeze; f != nil && (f.tab != pj.current() || !shown(f.pane)) {
 		pj.freeze = nil
 	}
-	if m := pj.termMenuOpen; m != nil && !shown(m.pane) {
-		pj.termMenuOpen = nil
+	if p := pj.termMenuFor; p != nil && !shown(p) {
+		pj.termMenuFor = nil
 	}
 }
 

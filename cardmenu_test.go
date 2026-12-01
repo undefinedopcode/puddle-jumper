@@ -21,7 +21,7 @@ func TestCardMenu(t *testing.T) {
 	t1, t2, t3 := a.tabs[0], a.tabs[1], a.tabs[2]
 	pj.show(2)
 	open := func(tb *tab) {
-		if !pj.cardEvent(zp.Click{ID: tb.id + ".card", Button: zp.ButtonRight, X: 10, Y: 20}) || pj.cardMenuOpen == nil {
+		if !pj.cardEvent(zp.ContextMenuOpened{ID: tb.id + ".card"}) || pj.cardMenuFor != tb {
 			t.Fatal("menu not opened")
 		}
 	}
@@ -62,8 +62,8 @@ func TestCardMenu(t *testing.T) {
 	if len(a.tabs) != 1 || a.tabs[0] != t1 {
 		t.Fatalf("close others: %d left", len(a.tabs))
 	}
-	if pj.cardMenuOpen != nil {
-		t.Fatal("menu still open")
+	if pj.cardMenuFor != nil {
+		t.Fatal("still the menu's tab")
 	}
 }
 

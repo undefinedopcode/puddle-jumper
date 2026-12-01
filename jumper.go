@@ -41,7 +41,7 @@ type jumper struct {
 	paste        *pendingPaste         // a multi-line paste waiting to be confirmed
 	profileMenu  bool                  // the New Tab button's menu is open
 	wsMenu       bool                  // the workspace switcher's menu is open
-	cardMenuOpen *cardMenuState        // a tab card's context menu
+	cardMenuFor  *tab                  // the tab whose card's context menu opened last
 	zoomed       bool                  // the font size was zoomed: -size no longer holds
 	renaming     *renameDraft          // the Rename Tab dialog
 	pal          *palState             // the command palette, while open
@@ -114,7 +114,7 @@ type jumper struct {
 	shot       *shotOffer // the last, offered to be saved
 	shotGen    int
 
-	termMenuOpen *termMenu // a terminal's right-click menu (termmenu.go)
+	termMenuFor *pane // the pane whose right-click menu opened last (termmenu.go)
 
 	rules       rulesCache      // program resume's trust rules (resume.go)
 	sb          zp.SidebarState // the sidebar's, for the Shell (sidebarState)
