@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 
 	zp "github.com/undefinedopcode/zeropoint"
 )
@@ -75,23 +76,27 @@ func (pj *jumper) sidebarCards() []*zp.El {
 			groups = append(groups, g)
 		}
 		shown := i == w.active
+		card := pj.card(tb, shown)
 		if pj.settings.Compact {
-			g.cards = append(g.cards, pj.compactCard(tb, shown))
-		} else {
-			g.cards = append(g.cards, pj.card(tb, shown))
+			card = pj.compactCard(tb, shown)
 		}
+		g.cards = append(g.cards, card.Key(tb.id))
+	}
+	// Each group's cards drag to reorder their tabs (within the group).
+	cards := func(id string, cs []*zp.El) *zp.El {
+		return zp.Col(cs...).ID(id).Gap(pj.cardGap()).Reorderable()
 	}
 	if len(groups) <= 1 { // headers only say something with two or more
 		if len(groups) == 0 {
 			return nil
 		}
-		return groups[0].cards
+		return []*zp.El{cards("cards", groups[0].cards)}
 	}
 	var out []*zp.El
 	for _, g := range groups {
 		out = append(out, pj.groupHeader(g.key, g.name, g.icon, len(g.cards)))
 		if !pj.collapsed[g.key] {
-			out = append(out, g.cards...)
+			out = append(out, cards("cards."+g.key, g.cards))
 		}
 	}
 	return out
@@ -173,4 +178,117 @@ func (pj *jumper) compactCard(tb *tab, shown bool) *zp.El {
 		Tooltip(tip)
 	pj.cardState(card, tb, shown)
 	return card
+}
+
+// Dragging the cards to reorder the tabs, and the sidebar's edge to size
+// it, as PuddleJumper's.
+
+const (
+	sidebarDefaultW = 220
+	sidebarHideW    = 100 // dragged narrower than this, it hides
+	sidebarEdgeW    = 6
+)
+
+// sidebarEdge is the sidebar's right edge: drag it to size the sidebar
+// (into the window's edge hides it), double-click it for the default.
+func (pj *jumper) sidebarEdge(t *zp.Theme) *zp.El {
+	return zp.Col().ID("sidebar.edge").W(zp.Px(sidebarEdgeW)).Margin(0, 0, 0, -sidebarEdgeW).Self(zp.Stretch).Shrink(0).
+		Draggable().Cursor(zp.CursorResizeCol).Radius(3).Transition(t.Transition).
+		Hover(func(s *zp.Style) { s.Background = t.Border }).
+		Tooltip("Drag to size the sidebar; double-click for the default")
+}
+
+// reorderTab moves the tab with this ID among those keyed in order (one
+// group's, or all), from position from to to: the other tabs keep their
+// places, and the one shown stays shown.
+func (pj *jumper) reorderTab(w *workspace, order []string, from, to int) {
+	if from < 0 || from >= len(order) || to < 0 || to >= len(order) || from == to {
+		return
+	}
+	var shown *tab
+	if w.active >= 0 && w.active < len(w.tabs) {
+		shown = w.tabs[w.active]
+	}
+	moved := append([]string(nil), order...)
+	id := moved[from]
+	moved = append(moved[:from], moved[from+1:]...)
+	moved = append(moved[:to], append([]string{id}, moved[to:]...)...)
+	byID := map[string]*tab{}
+	in := map[string]bool{}
+	for _, t := range w.tabs {
+		byID[t.id] = t
+	}
+	for _, id := range order {
+		in[id] = true
+	}
+	next := 0
+	for i, t := range w.tabs {
+		if in[t.id] { // a slot of the group's: its next tab in the new order
+			w.tabs[i] = byID[moved[next]]
+			next++
+		}
+	}
+	for i, t := range w.tabs {
+		if t == shown {
+			w.active = i
+		}
+	}
+}
+
+// groupTabs are the IDs of the tabs a card container holds, in order:
+// "cards" all of them, "cards.KEY" a group's.
+func (pj *jumper) groupTabs(w *workspace, container string) []string {
+	key, grouped := strings.CutPrefix(container, "cards.")
+	var ids []string
+	for _, t := range w.tabs {
+		if k, _, _ := pj.cardGroup(t); !grouped || k == key {
+			ids = append(ids, t.id)
+		}
+	}
+	return ids
+}
+
+// tabsEvent handles reordering and the sidebar's edge; it reports whether
+// ev was one of theirs.
+func (pj *jumper) tabsEvent(ev zp.Event) bool {
+	switch e := ev.(type) {
+	case zp.Reordered:
+		if e.ID != "cards" && !strings.HasPrefix(e.ID, "cards.") {
+			return false
+		}
+		w := pj.space()
+		pj.reorderTab(w, pj.groupTabs(w, e.ID), e.From, e.To)
+	case zp.Drag:
+		if e.ID != "sidebar.edge" {
+			return false
+		}
+		if e.Phase == zp.DragStart {
+			pj.edgeFrom = pj.settings.SidebarWidth
+		}
+		want := pj.edgeFrom + e.DX
+		if e.Phase == zp.DragEnd && want < sidebarHideW {
+			// Into the window's edge: hidden, its width kept.
+			pj.change(func(s *Settings) { s.SidebarWidth = pj.edgeFrom })
+			pj.toggleSidebar()
+		} else {
+			pj.change(func(s *Settings) { s.SidebarWidth = want }) // fix keeps it in bounds
+		}
+		if e.Phase == zp.DragEnd {
+			pj.saveSettings()
+		}
+	case zp.Click:
+		switch {
+		case e.ID == "sidebar.edge" && e.Count == 2:
+			pj.change(func(s *Settings) { s.SidebarWidth = sidebarDefaultW })
+			pj.saveSettings()
+		case e.ID == "strip.end" && e.Count == 2:
+			pj.command(cmdNewTab)
+		case e.ID == "sidebar.edge" || e.ID == "strip.end":
+		default:
+			return false
+		}
+	default:
+		return false
+	}
+	return true
 }

@@ -50,7 +50,7 @@ func (pj *jumper) tabStrip() *zp.El {
 	var tabs []*zp.El
 	var all []*zp.El
 	for i, tb := range w.tabs {
-		tabs = append(tabs, pj.stripTab(tb, i == w.active, tw))
+		tabs = append(tabs, pj.stripTab(tb, i == w.active, tw).Key(tb.id))
 		all = append(all, zp.MenuItem(pj.theme, "strip.go."+tb.id, tabTitle(tb), ""))
 	}
 	listAll := zp.IconButton(t, "strip.all", zp.IconChevronDown).Tooltip("All tabs").
@@ -60,7 +60,9 @@ func (pj *jumper) tabStrip() *zp.El {
 	}
 	return zp.Row(
 		pj.spaceHeader().Shrink(0),
-		zp.Scroll(zp.Row(tabs...).Gap(4).Align(zp.Center).H(zp.Px(40))).ScrollAxes(true, false).Grow(1).MinW(zp.Px(0)).H(zp.Px(40)),
+		zp.Scroll(zp.Row(zp.Row(tabs...).ID("cards").Gap(4).Align(zp.Center).Reorderable(),
+			// The empty end: a double click opens a tab.
+			zp.Row().ID("strip.end").Grow(1).Self(zp.Stretch)).Align(zp.Center).H(zp.Px(40))).ScrollAxes(true, false).Grow(1).MinW(zp.Px(0)).H(zp.Px(40)),
 		zp.IconButton(t, "sidebar.new", iconNew).Tooltip("New tab ("+keysOf(cmdNewTab)+")"),
 		listAll,
 	).Align(zp.Center).Gap(6).Padding(4, sidebarPad, 4, sidebarPad).Shrink(0)

@@ -66,6 +66,7 @@ func (pj *jumper) view() *zp.El {
 	if pj.sidebarShown() {
 		body = zp.Row(
 			sidebar,
+			pj.sidebarEdge(ct),
 			zp.Stack(bodies...).Grow(1).Margin(gap, sidebarPad, 0, 0),
 		)
 	} else {

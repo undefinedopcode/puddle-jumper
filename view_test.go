@@ -40,15 +40,16 @@ func TestSidebarCards(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Local tabs share every grouping's one group: no headers.
+	// Local tabs share every grouping's one group: no headers, just the
+	// cards (in one container, to drag them in).
 	for _, by := range []string{"", "kind", "host", "session"} {
 		pj.settings.GroupBy = by
-		if n := len(pj.sidebarCards()); n != 2 {
-			t.Fatalf("grouped by %q: %d elements, want the 2 cards", by, n)
+		if n := len(pj.sidebarCards()); n != 1 {
+			t.Fatalf("grouped by %q: %d elements, want the cards' container", by, n)
 		}
 	}
 	pj.settings.Compact = true
-	if n := len(pj.sidebarCards()); n != 2 {
+	if n := len(pj.sidebarCards()); n != 1 {
 		t.Fatalf("compact: %d", n)
 	}
 	if w := pj.compactThumbW(); w < compactThumbMinW || w > compactThumbMaxW {
@@ -161,5 +162,64 @@ func TestMenuBar(t *testing.T) {
 	pj.menuEvent(zp.MenuChosen{ID: "compact"})
 	if !pj.settings.Compact {
 		t.Fatal("compact from the menu")
+	}
+}
+
+// Dragging a card reorders the tabs: within its group, the others keeping
+// their places, the shown tab staying shown.
+func TestReorderTabs(t *testing.T) {
+	home(t)
+	pj := testJumper(t)
+	w := pj.newSpace("A", "", "")
+	for range 4 {
+		if err := pj.newTab(""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, b, c, d := w.tabs[0], w.tabs[1], w.tabs[2], w.tabs[3]
+	pj.show(1) // b
+	names := func() string {
+		s := ""
+		for _, t := range w.tabs {
+			s += map[*tab]string{a: "a", b: "b", c: "c", d: "d"}[t]
+		}
+		return s
+	}
+	pj.tabsEvent(zp.Reordered{ID: "cards", Key: a.id, From: 0, To: 2})
+	if names() != "bcad" || w.tabs[w.active] != b {
+		t.Fatalf("order %s, shown %d", names(), w.active)
+	}
+	// A group's: only its slots change (here a group of b, a and d).
+	pj.reorderTab(w, []string{b.id, a.id, d.id}, 2, 0)
+	if names() != "dcba" {
+		t.Fatalf("within a group: %s", names())
+	}
+
+	// The sidebar's edge sizes it, in bounds; into the window's edge it
+	// hides, keeping its width; a double click resets it.
+	pj.tabsEvent(zp.Drag{ID: "sidebar.edge", Phase: zp.DragStart})
+	pj.tabsEvent(zp.Drag{ID: "sidebar.edge", Phase: zp.DragMove, DX: 80})
+	if pj.settings.SidebarWidth != 300 {
+		t.Fatalf("width %v", pj.settings.SidebarWidth)
+	}
+	pj.tabsEvent(zp.Drag{ID: "sidebar.edge", Phase: zp.DragEnd, DX: 80})
+	pj.tabsEvent(zp.Drag{ID: "sidebar.edge", Phase: zp.DragStart})
+	pj.tabsEvent(zp.Drag{ID: "sidebar.edge", Phase: zp.DragMove, DX: -250})
+	if pj.settings.SidebarWidth != 140 {
+		t.Fatalf("narrowest %v", pj.settings.SidebarWidth)
+	}
+	pj.tabsEvent(zp.Drag{ID: "sidebar.edge", Phase: zp.DragEnd, DX: -250})
+	if pj.sidebarShown() || pj.settings.SidebarWidth != 300 {
+		t.Fatalf("shown %v, width %v", pj.sidebarShown(), pj.settings.SidebarWidth)
+	}
+	pj.toggleSidebar()
+	pj.tabsEvent(zp.Click{ID: "sidebar.edge", Count: 2})
+	if pj.settings.SidebarWidth != sidebarDefaultW {
+		t.Fatalf("reset to %v", pj.settings.SidebarWidth)
+	}
+	// A double click on the strip's empty end opens a tab.
+	pj.tabsEvent(zp.Click{ID: "strip.end", Count: 2})
+	if len(w.tabs) != 5 {
+		t.Fatalf("tabs %d", len(w.tabs))
 	}
 }
