@@ -86,8 +86,9 @@ func waitPulse(c zp.Color) zp.Pulse {
 	return zp.Pulse{Color: c.WithAlpha(0.85), Period: 900 * time.Millisecond, Times: 3, Spread: 2, Blur: 10}
 }
 
-// zoomPop: a tab's pane zoomed in or out.
-var zoomPop = zp.Pop{Scale: 1.015, Duration: 220 * time.Millisecond}
+// zoomPop: a tab's pane zoomed in or out. Inward (a dip and back), so
+// the panes never reach past their room to the window's edge.
+var zoomPop = zp.Pop{Scale: 0.985, Duration: 220 * time.Millisecond}
 
 // noteZoom counts t's zoom changing (a Rex window's zoomed pane), for its
 // pop.

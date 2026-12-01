@@ -246,10 +246,11 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 		zp.Row(
 			button("split-right", zp.IconColumns, "Split right (Ctrl+Shift+E)"),
 			button("split-down", zp.IconRows, "Split down (Ctrl+Shift+O)"),
+		).Kids(pj.rexPaneButtons(t, tb, p)...).Kids( // close always last
 			button("close", zp.IconClose, "Close pane (Ctrl+Shift+X)"),
-		).Kids(pj.rexPaneButtons(t, tb, p)...).Class("pane-buttons").Gap(2).Transition(t.Transition),
+		).Class("pane-buttons").Gap(2).Transition(t.Transition),
 	).Align(zp.Center).Gap(8).H(zp.Px(30)).Padding(0, 6, 0, 10)
-	if p.rexLayer != "" { // a floating Rex pane: its title bar moves it
+	if p.rexLayer != "" && !(rs != nil && rs.isZoomed(tb, p)) { // a floating Rex pane: its title bar moves it (not zoomed over the window)
 		strip.ID(p.id + ".float-move").Draggable().Cursor(zp.CursorMove)
 	}
 

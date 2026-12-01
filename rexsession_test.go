@@ -183,7 +183,10 @@ func TestRexPanes(t *testing.T) {
 	s.split(a, true)
 	pump(t, pj, "the split", func() bool { return len(one.root.leaves()) == 2 })
 	b := one.root.leaves()[1]
-	s.setArea(one, 1000, 600)
+	pj.dispatch(zp.Sized{ID: one.id + ".area", W: 1000, H: 600}) // as the view reports it
+	if rw.area != [2]float32{1000, 600} {
+		t.Fatalf("area %v", rw.area)
+	}
 	draws := func() { pj.view() }
 
 	// Zoomed: the window shows it alone; then put back.

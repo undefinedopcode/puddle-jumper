@@ -996,7 +996,8 @@ func (s *rexSession) clearHistory(*pane)       {} // the server's copy is its ow
 // view draws a window: its tiled layer, its floating layers over it, or
 // the block zoomed over the whole window.
 func (s *rexSession) view(t *tab) *zp.El {
-	body := s.layersView(t)
+	// Its size: where floating layers go, and how far a drag moves one.
+	body := zp.Col(s.layersView(t)).ID(t.id + ".area").ReportSize().Grow(1).MinW(zp.Px(0)).MinH(zp.Px(0))
 	if s.offline || !s.attached {
 		return zp.Stack(body, s.offlineNote(t)).Grow(1)
 	}
