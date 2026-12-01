@@ -348,7 +348,7 @@ func (pj *jumper) terminal(p *pane) *zp.El {
 		r.scheme = p.schemeOver
 	}
 	return zp.Terminal(pj.theme, p.id, p.term).
-		Scheme(pj.scheme(r.scheme)).Font(r.font).Size(pointsToPx(r.size)).
+		Scheme(pj.scheme(r.scheme)).Font(pj.termFont(r.font)).Size(pointsToPx(r.size)).
 		LineSpacing(s.LineSpacing).MinContrast(s.MinContrast).BgOpacity(s.Opacity).
 		BoldBright(s.BoldBright).CursorBlink(blinks[s.CursorBlink]).
 		PasteConfirm(s.ConfirmPaste).PasteTrim(s.TrimPaste).ReportTyping(p.wantsTyping()).

@@ -1,12 +1,10 @@
 package main
 
 import (
-	"log"
 	"strconv"
 	"time"
 
 	zp "github.com/undefinedopcode/zeropoint"
-	"github.com/undefinedopcode/zeropoint/desktop"
 )
 
 // Effects (zeropoint's), at the level Settings › Appearance › Effects
@@ -169,19 +167,4 @@ func (pj *jumper) applyEffects() {
 	}
 	pj.win.SetEffects(map[string]zp.EffectsLevel{"full": zp.EffectsFull, "subtle": zp.EffectsSubtle, "off": zp.EffectsOff}[pj.settings.Effects])
 	pj.win.SetReducedMotion(pj.settings.FollowReducedMotion && pj.deskReduced)
-}
-
-// watchReducedMotion follows the desktop's "no animations" as it changes.
-func (pj *jumper) watchReducedMotion() {
-	_, err := desktop.WatchAppearance(func(a desktop.Appearance) {
-		pj.post(func() {
-			if a.ReducedMotion != pj.deskReduced {
-				pj.deskReduced = a.ReducedMotion
-				pj.applyEffects()
-			}
-		})
-	})
-	if err != nil {
-		log.Printf("puddle-jumper: appearance: %v", err)
-	}
 }

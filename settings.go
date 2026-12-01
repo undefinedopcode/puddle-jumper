@@ -46,9 +46,13 @@ type Settings struct {
 	// animations" turns motion off.
 	Effects             string `json:"effects"`
 	FollowReducedMotion bool   `json:"followReducedMotion"`
-	DimInactive         bool   `json:"dimInactivePanes"`        // the panes without the keyboard, a little darker
-	DesatInactive       bool   `json:"desaturateInactivePanes"` // and greyer (a layer each: off by default)
-	CrossfadeTabs       bool   `json:"crossfadeTabs"`
+	// Colours: the window's, "desktop" or "own"; UIFont its font ("":
+	// the desktop's).
+	Colours       string `json:"windowColours"`
+	UIFont        string `json:"uiFont"`
+	DimInactive   bool   `json:"dimInactivePanes"`        // the panes without the keyboard, a little darker
+	DesatInactive bool   `json:"desaturateInactivePanes"` // and greyer (a layer each: off by default)
+	CrossfadeTabs bool   `json:"crossfadeTabs"`
 
 	Reopen bool `json:"reopen"` // the last session's workspaces and tabs, at startup
 	// Programs that said how (OSC 7577) start again when they're reopened.
@@ -139,7 +143,7 @@ func defaultSettings() *Settings {
 		CursorBlink: "program", Padding: 8, PaneGap: 8, Scrollback: 10000,
 		CursorShape: "block", ScrollbarAt: "right", QuietAfter: 10,
 		NotifyStatus: true, TintBlocked: true, FloatBlocked: true, Toasts: "top-right", ToastSeconds: 6,
-		Effects: "full", FollowReducedMotion: true, DimInactive: true, CrossfadeTabs: true,
+		Effects: "full", FollowReducedMotion: true, DimInactive: true, CrossfadeTabs: true, Colours: "desktop",
 		Italic: true, MarginFollows: true, QuietFocus: true,
 		ConfirmPaste: true, SidebarWidth: 220, Reopen: true, ResumePrograms: true, ConfirmClose: true, FrameColours: true,
 	}
@@ -159,6 +163,9 @@ func (s *Settings) fix() {
 	}
 	if s.Scheme == "" {
 		s.Scheme = d.Scheme
+	}
+	if s.Colours != "own" {
+		s.Colours = "desktop"
 	}
 	if s.Effects != "subtle" && s.Effects != "off" {
 		s.Effects = "full"

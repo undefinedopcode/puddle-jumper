@@ -27,6 +27,7 @@ type prefsState struct {
 	server     string // the saved server being edited
 	rexScripts string // the scripts file as Settings opened
 	fonts      []string
+	uiFonts    []string                  // all installed families, for the interface font
 	dirty      bool                      // file has changes not written yet
 	filter     string                    // the scheme gallery's
 	gallery    map[string]zp.ColorScheme // its schemes, loaded once a dialog
@@ -55,6 +56,7 @@ func (pj *jumper) change(f func(s *Settings)) {
 	if pj.win != nil {
 		pj.win.SetStyleSheet(styleSheet(pj.settings))
 		pj.applyEffects()
+		pj.applyTheme()
 	}
 }
 
@@ -85,8 +87,8 @@ func (pj *jumper) openPrefs() {
 	if p.fonts == nil {
 		p.fonts = []string{} // asked for once
 		go func() {
-			fonts := monospaceFonts()
-			pj.post(func() { pj.prefs.fonts = fonts })
+			fonts, all := monospaceFonts(), allFonts()
+			pj.post(func() { pj.prefs.fonts, pj.prefs.uiFonts = fonts, all })
 		}()
 	}
 }
@@ -208,7 +210,13 @@ func (pj *jumper) fontOptions(current, inherit string) []zp.Option {
 		fonts = append([]string{"monospace"}, fonts...)
 	}
 	for _, f := range fonts {
-		opts = append(opts, zp.Option{Value: f, Label: f})
+		o := zp.Option{Value: f, Label: f}
+		if f == "monospace" {
+			if m := pj.termFont(f); m != f {
+				o.Detail = "The desktop's: " + m
+			}
+		}
+		opts = append(opts, o)
 	}
 	return opts
 }
@@ -217,6 +225,11 @@ func (pj *jumper) appearancePage() *zp.El {
 	t := pj.theme
 	s := pj.file
 	return zp.Col(
+		pj.section("Window",
+			pj.field("Colours", "The desktop's colour scheme for dialogs, menus and the bars. The sidebar and panes take the terminal scheme's.",
+				zp.Select(t, "set.colours", colourChoices, s.Colours).W(zp.Px(240))),
+			pj.field("Interface font", "", zp.Select(t, "set.uifont", pj.uiFontOptions(s.UIFont), s.UIFont).W(zp.Px(240))),
+		),
 		pj.section("Font",
 			pj.field("Family", "", zp.Select(t, "set.font", pj.fontOptions(s.Font, ""), s.Font).W(zp.Px(240))),
 			pj.field("Size", "", zp.NumberInput(t, "set.size", float64(s.FontSize), 6, 48, 0.5).Suffix("pt")),
@@ -613,6 +626,10 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			p.profile = e.Value
 		case "set.font":
 			pj.change(func(s *Settings) { s.Font = e.Value })
+		case "set.colours":
+			pj.change(func(s *Settings) { s.Colours = e.Value })
+		case "set.uifont":
+			pj.change(func(s *Settings) { s.UIFont = e.Value })
 		case "set.scheme":
 			pj.change(func(s *Settings) { s.Scheme = e.Value })
 		case "set.blink":

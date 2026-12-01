@@ -1,0 +1,89 @@
+package main
+
+import (
+	"testing"
+
+	zp "github.com/undefinedopcode/zeropoint"
+	"github.com/undefinedopcode/zeropoint/desktop"
+)
+
+func c(r, g, b uint8) zp.Color { return zp.RGBA(r, g, b, 1) }
+
+// breezeLight is a stored Plasma appearance (Breeze Light's colours and
+// Plasma's default fonts), never the desktop's own.
+var breezeLight = desktop.Appearance{Desktop: "KDE",
+	Palette: desktop.Palette{Window: c(239, 240, 241), Button: c(252, 252, 252), View: c(255, 255, 255),
+		Titlebar: c(222, 224, 226), Text: c(35, 38, 41), TextDim: c(112, 125, 138), Negative: c(218, 68, 83),
+		Selection: c(61, 174, 233), FrameContrast: 0.2},
+	Font: desktop.Font{Family: "Noto Sans", Points: 10}, Mono: desktop.Font{Family: "Hack", Points: 10}}
+
+// The window's theme: the desktop's colours and fonts by default; its
+// own colours (still the desktop's fonts) with "own"; the interface font
+// set wins; nothing read, zeropoint's dark.
+func TestBaseTheme(t *testing.T) {
+	s := defaultSettings()
+	if s.Colours != "desktop" || s.UIFont != "" {
+		t.Fatalf("defaults %q %q", s.Colours, s.UIFont)
+	}
+	th := baseTheme(s, breezeLight, true)
+	if th.Window.Hex() != "#eff0f1" || th.Accent.Hex() != "#3daee9" || th.Font != "Noto Sans" || th.Mono != "Hack" || !th.IsLight() {
+		t.Fatalf("desktop: window %s accent %s fonts %q %q", th.Window.Hex(), th.Accent.Hex(), th.Font, th.Mono)
+	}
+	s.Colours = "own"
+	th = baseTheme(s, breezeLight, true)
+	if th.Window != zp.DarkTheme.Window || th.Accent != zp.DarkTheme.Accent || th.Font != "Noto Sans" {
+		t.Fatalf("own: window %s font %q", th.Window.Hex(), th.Font)
+	}
+	s.UIFont = "Inter"
+	if th = baseTheme(s, breezeLight, true); th.Font != "Inter" {
+		t.Fatalf("ui font %q", th.Font)
+	}
+	if th = baseTheme(defaultSettings(), desktop.Appearance{}, false); th != zp.DarkTheme {
+		t.Fatal("unread desktop changed the theme")
+	}
+	s.Colours = "dazzling"
+	s.fix()
+	if s.Colours != "desktop" {
+		t.Fatal(s.Colours)
+	}
+}
+
+// Over the desktop's light theme, the sidebar and panes still take the
+// terminal scheme's colours.
+func TestSchemeChromeWins(t *testing.T) {
+	home(t)
+	pj := testJumper(t)
+	pj.desk, pj.deskOK = breezeLight, true
+	pj.applyTheme()
+	if !pj.theme.IsLight() {
+		t.Fatal("base not the desktop's")
+	}
+	cs := zp.ColorScheme{Background: zp.Hex("#101418"), Foreground: zp.Hex("#d0d4d8")}
+	ct := chromeOf(pj.theme, cs)
+	if ct.IsLight() || ct.Text.Hex() != "#d0d4d8" || ct.Font != "Noto Sans" || ct.Accent.Hex() != "#3daee9" {
+		t.Fatalf("chrome: light %v text %s font %q accent %s", ct.IsLight(), ct.Text.Hex(), ct.Font, ct.Accent.Hex())
+	}
+	if zp.DarkTheme.Window.Hex() != "#262a33" {
+		t.Fatal("DarkTheme written through")
+	}
+}
+
+// Terminals: the desktop's monospace for "monospace" (the default), not
+// over a font a profile or the settings name.
+func TestTermFont(t *testing.T) {
+	home(t)
+	pj := testJumper(t)
+	pj.desk, pj.deskOK = breezeLight, true
+	pj.applyTheme()
+	if f := pj.termFont("monospace"); f != "Hack" {
+		t.Fatalf("default %q", f)
+	}
+	if f := pj.termFont("JetBrains Mono"); f != "JetBrains Mono" {
+		t.Fatalf("named %q", f)
+	}
+	pj.desk, pj.deskOK = desktop.Appearance{}, false
+	pj.applyTheme()
+	if f := pj.termFont("monospace"); f != "monospace" {
+		t.Fatalf("no desktop %q", f)
+	}
+}

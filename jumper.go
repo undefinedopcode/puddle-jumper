@@ -44,6 +44,8 @@ type jumper struct {
 	chromes      map[string]*zp.Theme  // profiles' schemes' chrome, built as views need it
 	winFocused   bool                  // the window has the keyboard
 	deskReduced  bool                  // the desktop asks for no animations
+	desk         desktop.Appearance    // the desktop's appearance (theme.go)
+	deskOK       bool                  // desk was read
 	notesWatched bool                  // listening for clicks on notifications
 	menuRuns     map[string]func()     // what the global menu's items run (menubar.go)
 	tmux         []*tmuxSession        // attached (tmuxsession.go)

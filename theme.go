@@ -1,0 +1,118 @@
+package main
+
+import (
+	"log"
+	"os/exec"
+	"slices"
+	"strings"
+
+	zp "github.com/undefinedopcode/zeropoint"
+	"github.com/undefinedopcode/zeropoint/desktop"
+)
+
+// The window's theme: the desktop's colours and fonts (zeropoint's
+// desktop.Appearance: Plasma's colour scheme, GNOME's Adwaita), or
+// PuddleJumper's own dark, as Settings › Appearance › Colours says, with
+// the interface font set there if any. It's the base the dialogs, menus,
+// toolbar and status bar are drawn in; the sidebar, cards and panes take
+// the terminal scheme's colours over it (chromeOf, paneChrome). It
+// follows the desktop's changes as they happen.
+
+var colourChoices = []zp.Option{
+	{Value: "desktop", Label: "From the desktop"}, {Value: "own", Label: "PuddleJumper's own"},
+}
+
+// baseTheme is the window's theme from the settings and the desktop's
+// appearance (ok: it was read).
+func baseTheme(s *Settings, desk desktop.Appearance, ok bool) zp.Theme {
+	t := zp.DarkTheme
+	if ok {
+		if s.Colours == "own" {
+			// Its colours, the desktop's fonts.
+			desk = desktop.Appearance{Font: desk.Font, Mono: desk.Mono}
+		}
+		t = desk.Theme(&zp.DarkTheme)
+	}
+	if s.UIFont != "" {
+		t.Font = s.UIFont
+	}
+	return t
+}
+
+// applyTheme makes the window's theme what the settings and desktop say,
+// live.
+func (pj *jumper) applyTheme() {
+	t := baseTheme(pj.settings, pj.desk, pj.deskOK)
+	if pj.theme != nil && *pj.theme == t {
+		return
+	}
+	pj.theme = &t // a new one: never written through (it may be shared)
+	if pj.win != nil {
+		pj.win.SetTheme(pj.theme)
+	}
+}
+
+// watchDesktop follows the desktop's appearance as it changes: its
+// colours and fonts, and its "no animations".
+func (pj *jumper) watchDesktop() {
+	_, err := desktop.WatchAppearance(func(a desktop.Appearance) {
+		pj.post(func() {
+			pj.desk, pj.deskOK = a, true
+			if a.ReducedMotion != pj.deskReduced {
+				pj.deskReduced = a.ReducedMotion
+				pj.applyEffects()
+			}
+			pj.applyTheme()
+		})
+	})
+	if err != nil {
+		log.Printf("puddle-jumper: appearance: %v", err)
+	}
+}
+
+// termFont is a terminal's font family: the one its profile or the
+// settings name, or for "monospace" (the default) the desktop's
+// monospace font, if it has one.
+func (pj *jumper) termFont(name string) string {
+	if (name == "" || name == "monospace") && pj.theme != nil && pj.theme.Mono != "" && pj.theme.Mono != "monospace" {
+		return pj.theme.Mono
+	}
+	return name
+}
+
+// uiFontOptions: the desktop's (the default), then the installed
+// families.
+func (pj *jumper) uiFontOptions(current string) []zp.Option {
+	desk := "zeropoint's"
+	if pj.deskOK && pj.desk.Font.Family != "" {
+		desk = pj.desk.Font.Family
+	}
+	opts := []zp.Option{{Value: "", Label: "From the desktop", Detail: desk}}
+	fonts := pj.prefs.uiFonts
+	if current != "" && !slices.Contains(fonts, current) {
+		fonts = append([]string{current}, fonts...)
+	}
+	for _, f := range fonts {
+		opts = append(opts, zp.Option{Value: f, Label: f})
+	}
+	return opts
+}
+
+// allFonts are the installed font families, from fontconfig.
+func allFonts() []string {
+	out, err := exec.Command("fc-list", ":", "family").Output()
+	if err != nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	var fonts []string
+	for _, line := range strings.Split(string(out), "\n") {
+		name, _, _ := strings.Cut(line, ",")
+		if name = strings.TrimSpace(name); name != "" && !seen[name] {
+			seen[name] = true
+			fonts = append(fonts, name)
+		}
+	}
+	slices.SortFunc(fonts, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
+	return fonts
+}
