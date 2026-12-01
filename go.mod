@@ -3,13 +3,13 @@ module github.com/undefinedopcode/puddle-jumper
 go 1.27.4
 
 require (
-	github.com/undefinedopcode/atlantis v0.0.0-20261201002829-cf6af1d59738
-	github.com/undefinedopcode/zeropoint v0.0.0-20261201001242-15b758ec0fbc
+	github.com/coder/websocket v1.8.15
+	github.com/undefinedopcode/atlantis v0.0.0-20261201003253-68000abe91e4
+	github.com/undefinedopcode/zeropoint v0.0.0-20261201002420-dd74e7d842b1
 	golang.org/x/sys v0.50.0
 )
 
 require (
-	github.com/coder/websocket v1.8.15 // indirect
 	github.com/creack/pty v1.1.24 // indirect
 	github.com/go-text/typesetting v0.3.5 // indirect
 	github.com/godbus/dbus/v5 v5.2.2 // indirect

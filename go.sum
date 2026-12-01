@@ -60,10 +60,10 @@ github.com/tailscale/web-client-prebuilt v0.0.0-20250124233751-d4cd19a26976 h1:U
 github.com/tailscale/web-client-prebuilt v0.0.0-20250124233751-d4cd19a26976/go.mod h1:agQPE6y6ldqCOui2gkIh7ZMztTkIQKH049tv8siLuNQ=
 github.com/tailscale/wireguard-go v0.0.0-20260715223240-2e01ba5b00f0 h1:CnIEL2n7Xql6Ux1k+Vu5S5ubDHCT/kxFgkKCY8FjefU=
 github.com/tailscale/wireguard-go v0.0.0-20260715223240-2e01ba5b00f0/go.mod h1:6SerzcvHWQchKO2BfNdmquA77CHSECZuFl+D9fp4RnI=
-github.com/undefinedopcode/atlantis v0.0.0-20261201002829-cf6af1d59738 h1:7ZfnbJmNCVNd9Ja1S3LfxE5ChdV3SsCe969VksjLovo=
-github.com/undefinedopcode/atlantis v0.0.0-20261201002829-cf6af1d59738/go.mod h1:qcXU11gLkm2xM6BR1cIfAzmafcSAHTL00OqqLRbWkwc=
-github.com/undefinedopcode/zeropoint v0.0.0-20261201001242-15b758ec0fbc h1:olVFf4B00afSbvVBG2eGPDUTPBJ4OBpMDXeTGtmtThg=
-github.com/undefinedopcode/zeropoint v0.0.0-20261201001242-15b758ec0fbc/go.mod h1:czanZu0uTCVRlsyCDBWgsaUm3z+kcNOe+pXzswLUpMk=
+github.com/undefinedopcode/atlantis v0.0.0-20261201003253-68000abe91e4 h1:0GPgNphFg7/dGO6aLcaP2HFLyv6WaeKkluFgYKNLdds=
+github.com/undefinedopcode/atlantis v0.0.0-20261201003253-68000abe91e4/go.mod h1:qcXU11gLkm2xM6BR1cIfAzmafcSAHTL00OqqLRbWkwc=
+github.com/undefinedopcode/zeropoint v0.0.0-20261201002420-dd74e7d842b1 h1:gD8fQX/VbwHC/tf0uDRKBSFP42yjv7rkLsd7+LXD5Wg=
+github.com/undefinedopcode/zeropoint v0.0.0-20261201002420-dd74e7d842b1/go.mod h1:czanZu0uTCVRlsyCDBWgsaUm3z+kcNOe+pXzswLUpMk=
 github.com/x448/float16 v0.8.4 h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=
 github.com/x448/float16 v0.8.4/go.mod h1:14CWIYCyZA/cWjXOioeEpHeN/83MdbZDRQHoFcYsOfg=
 github.com/yuin/gopher-lua v1.1.2 h1:yF/FjE3hD65tBbt0VXLE13HWS9h34fdzJmrWRXwobGA=
