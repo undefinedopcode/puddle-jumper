@@ -87,3 +87,30 @@ func TestTermFont(t *testing.T) {
 		t.Fatalf("no desktop %q", f)
 	}
 }
+
+// The Style setting: PuddleJumper's own look by default, a named one, or
+// the desktop's nearest; colours as Colours says either way.
+func TestLookSetting(t *testing.T) {
+	s := defaultSettings()
+	if th := baseTheme(s, breezeLight, true); th.Look != zp.LookZeropoint || th.Window.Hex() != "#eff0f1" {
+		t.Fatalf("default: %v", th.Look)
+	}
+	s.Look = "mac"
+	if th := baseTheme(s, breezeLight, true); th.Look != zp.LookMac || th.ControlRadius != zp.DarkTheme.WithLook(zp.LookMac).ControlRadius || th.Window.Hex() != "#eff0f1" {
+		t.Fatalf("mac: %v radius %v", th.Look, th.ControlRadius)
+	}
+	s.Look = "desktop"
+	kde := breezeLight
+	kde.Desktop = "KDE"
+	if th := baseTheme(s, kde, true); th.Look != zp.LookBreeze {
+		t.Fatalf("desktop on Plasma: %v", th.Look)
+	}
+	if th := baseTheme(s, desktop.Appearance{}, false); th.Look != zp.LookZeropoint {
+		t.Fatalf("desktop unread: %v", th.Look)
+	}
+	s.Look = "amiga"
+	s.fix()
+	if s.Look != "zeropoint" {
+		t.Fatalf("unknown look kept: %q", s.Look)
+	}
+}

@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	zp "github.com/undefinedopcode/zeropoint"
 )
 
 // Settings are the app's, stored as JSON in the user's config directory
@@ -50,6 +52,10 @@ type Settings struct {
 	// the desktop's).
 	Colours string `json:"windowColours"`
 	UIFont  string `json:"uiFont"`
+	// Look: the controls' and window buttons' shapes, a zeropoint look's
+	// name ("zeropoint", "mac", ...) or "desktop" (the nearest the
+	// desktop's).
+	Look string `json:"look"`
 	// WindowLayout: "toolbar" (the toolbar spans the window's top, the
 	// sidebar below it) or "sidebar" (the sidebar runs the window's
 	// height, the toolbar beside it).
@@ -148,7 +154,7 @@ func defaultSettings() *Settings {
 		CursorBlink: "program", Padding: 8, PaneGap: 8, Scrollback: 10000,
 		CursorShape: "block", ScrollbarAt: "right", QuietAfter: 10,
 		NotifyStatus: true, TintBlocked: true, FloatBlocked: true, Toasts: "top-right", ToastSeconds: 6,
-		Effects: "full", FollowReducedMotion: true, DimInactive: true, CrossfadeTabs: true, Colours: "desktop",
+		Effects: "full", FollowReducedMotion: true, DimInactive: true, CrossfadeTabs: true, Colours: "desktop", Look: "zeropoint",
 		Italic: true, MarginFollows: true, QuietFocus: true,
 		ConfirmPaste: true, SidebarWidth: 220, Reopen: true, ResumePrograms: true, ConfirmClose: true, FrameColours: true,
 	}
@@ -174,6 +180,9 @@ func (s *Settings) fix() {
 	}
 	if s.Colours != "own" {
 		s.Colours = "desktop"
+	}
+	if _, ok := zp.ParseLook(s.Look); !ok && s.Look != "desktop" {
+		s.Look = "zeropoint"
 	}
 	if s.Effects != "subtle" && s.Effects != "off" {
 		s.Effects = "full"

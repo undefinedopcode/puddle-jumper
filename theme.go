@@ -22,6 +22,29 @@ var layoutChoices = []zp.Option{
 	{Value: "toolbar", Label: "Toolbar across the top"}, {Value: "sidebar", Label: "Sidebar full height"},
 }
 
+// lookChoices are the looks: PuddleJumper's own (zeropoint's), the
+// desktop's nearest, and the rest of zeropoint's.
+var lookChoices = func() []zp.Option {
+	opts := []zp.Option{{Value: "zeropoint", Label: "PuddleJumper's own"}, {Value: "desktop", Label: "Like the desktop"}}
+	for _, l := range zp.Looks[1:] {
+		opts = append(opts, zp.Option{Value: l.String(), Label: l.Label()})
+	}
+	return opts
+}()
+
+// lookOf is the look the settings name: "desktop", the desktop's
+// nearest (zeropoint's if it wasn't read).
+func lookOf(s *Settings, desk desktop.Appearance, ok bool) zp.Look {
+	if s.Look == "desktop" {
+		if !ok {
+			return zp.LookZeropoint
+		}
+		return desk.Look()
+	}
+	l, _ := zp.ParseLook(s.Look)
+	return l
+}
+
 var colourChoices = []zp.Option{
 	{Value: "desktop", Label: "From the desktop"}, {Value: "own", Label: "PuddleJumper's own"},
 }
@@ -29,6 +52,7 @@ var colourChoices = []zp.Option{
 // baseTheme is the window's theme from the settings and the desktop's
 // appearance (ok: it was read).
 func baseTheme(s *Settings, desk desktop.Appearance, ok bool) zp.Theme {
+	look := lookOf(s, desk, ok)
 	t := zp.DarkTheme
 	if ok {
 		if s.Colours == "own" {
@@ -40,7 +64,7 @@ func baseTheme(s *Settings, desk desktop.Appearance, ok bool) zp.Theme {
 	if s.UIFont != "" {
 		t.Font = s.UIFont
 	}
-	return t
+	return t.WithLook(look)
 }
 
 // applyTheme makes the window's theme what the settings and desktop say,

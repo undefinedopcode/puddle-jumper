@@ -201,6 +201,9 @@ func (pj *jumper) prefsSettings() []zp.Setting {
 		{ID: "set.colours", Page: "appearance", Section: "Window", Label: "Colours",
 			Description: "The desktop's colour scheme for dialogs, menus and the bars. The sidebar and panes take the terminal scheme's.",
 			Value:       s.Colours, Default: d.Colours, Options: colourChoices},
+		{ID: "set.look", Page: "appearance", Section: "Window", Label: "Style", Keywords: []string{"look", "shape", "macos", "windows", "gnome", "breeze", "buttons"},
+			Description: "The shapes of the buttons, fields and switches, and the window's buttons. The colours stay as set above.",
+			Value:       s.Look, Default: d.Look, Options: lookChoices},
 		{ID: "set.uifont", Page: "appearance", Section: "Window", Label: "Interface font", Keywords: []string{"font", "ui"},
 			Value: s.UIFont, Default: d.UIFont, Options: pj.uiFontOptions(s.UIFont)},
 		{ID: "set.font", Page: "appearance", Section: "Font", Label: "Family", Keywords: []string{"monospace", "typeface"},
@@ -652,6 +655,8 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			pj.change(func(s *Settings) { s.WindowLayout = e.Value })
 		case "set.colours":
 			pj.change(func(s *Settings) { s.Colours = e.Value })
+		case "set.look":
+			pj.change(func(s *Settings) { s.Look = e.Value })
 		case "set.uifont":
 			pj.change(func(s *Settings) { s.UIFont = e.Value })
 		case "set.scheme":
