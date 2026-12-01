@@ -60,7 +60,7 @@ func (pj *jumper) view() *zp.El {
 	// field), New Tab at the end.
 	pj.tabFilter.ID = "tabfilter"
 	newTab := zp.Row(
-		zp.FilterField(ct, &pj.tabFilter, "Filter tabs"),
+		zp.FilterField(ct, &pj.tabFilter, "Filter tabs ("+keysOf(cmdFilterTabs)+")"),
 		zp.Spacer(),
 		zp.IconButton(ct, "sidebar.new", iconNew).Shrink(0).Tooltip("New tab ("+keysOf(cmdNewTab)+")"),
 	).Gap(6).Align(zp.Center)

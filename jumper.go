@@ -215,6 +215,7 @@ var shortcuts = []zp.Shortcut{
 	{ID: cmdZoomReset, Key: '0', Mods: zp.ModCtrl},
 	{ID: cmdToggleSidebar, Key: 'b', Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdFind, Key: 'f', Mods: zp.ModCtrl | zp.ModShift},
+	{ID: cmdFilterTabs, Key: 'f', Mods: zp.ModCtrl | zp.ModAlt},
 	{ID: cmdShotRegion, Key: 's', Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdShotTerm, Key: 'p', Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdFocusToasts, Key: 'j', Mods: zp.ModCtrl | zp.ModShift},
@@ -523,6 +524,8 @@ func (pj *jumper) command(id string) {
 		pj.zoom(0)
 	case cmdToggleSidebar:
 		pj.toggleSidebar()
+	case cmdFilterTabs:
+		pj.openTabFilter()
 	case cmdSettings:
 		if pj.prefs.open {
 			pj.closePrefs()

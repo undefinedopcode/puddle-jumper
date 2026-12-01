@@ -265,6 +265,19 @@ func (pj *jumper) tabsEvent(ev zp.Event) bool {
 	return false
 }
 
+// cmdFilterTabs opens the sidebar's filter (and the sidebar, if it's
+// the tab strip), the keyboard in it.
+const cmdFilterTabs = "filter-tabs"
+
+func (pj *jumper) openTabFilter() {
+	if !pj.sidebarShown() {
+		pj.toggleSidebar()
+	}
+	pj.tabFilter.ID = "tabfilter"
+	pj.tabFilter.Open = true
+	pj.focusTo = pj.tabFilter.ID
+}
+
 // tabFilterEvent is the sidebar's filter: opened, typed in, cleared;
 // Enter goes to the first card it shows, and clears it.
 func (pj *jumper) tabFilterEvent(ev zp.Event) bool {

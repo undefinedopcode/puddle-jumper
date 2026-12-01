@@ -68,6 +68,7 @@ func (pj *jumper) palEntries() []palEntry {
 	cmd(cmdShotRegion, "Screenshot Region…", "Pane", "capture image picture copy")
 	cmd(cmdShotTerm, "Screenshot Terminal", "Pane", "capture image picture copy")
 	cmd(cmdNextPane, "Next Pane", "Pane", "focus")
+	cmd(cmdFilterTabs, "Filter Tabs…", "Window", "search find sidebar cards")
 	cmd(cmdFocusToasts, "Go to Notification", "Window", "toast notice focus")
 	cmd(cmdPrevPane, "Previous Pane", "Pane", "focus")
 

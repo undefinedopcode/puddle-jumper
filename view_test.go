@@ -258,4 +258,11 @@ func TestTabFilter(t *testing.T) {
 	if w.tabs[w.active] != w.tabs[2] || pj.tabFilter.Open || pj.tabFilter.Query != "" || len(pj.nav(false).Items) != 3 {
 		t.Fatalf("enter: shown %d, filter %+v", w.active, pj.tabFilter)
 	}
+	// Its shortcut, from the tab strip: the sidebar, the filter open, the
+	// keyboard in it.
+	pj.change(func(s *Settings) { s.TabLayout = "standard" })
+	pj.command(cmdFilterTabs)
+	if !pj.sidebarShown() || !pj.tabFilter.Open || pj.focusTo != "tabfilter" || keysOf(cmdFilterTabs) != "Ctrl+Alt+F" {
+		t.Fatalf("shortcut: sidebar %v, filter %+v, focus %q, keys %q", pj.sidebarShown(), pj.tabFilter, pj.focusTo, keysOf(cmdFilterTabs))
+	}
 }
