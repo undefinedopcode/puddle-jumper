@@ -72,6 +72,7 @@ func (s *rexSession) attachedTo(c *rex.Conn, id string, view map[string]any) {
 	s.clientID = c.ClientID()
 	s.applyView(view)
 	s.requestBlocks()
+	s.sendScripts(nil) // then the keymap
 	// Creates the old connection lost the answers to, to the same server.
 	keep := s.creates
 	s.creates = nil

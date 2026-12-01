@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -57,12 +58,19 @@ var (
 	atlantisErr  error
 )
 
-func newRexServer(t *testing.T) *rexServer {
+// newRexServer starts a private atlantis, configured with initLua if
+// given.
+func newRexServer(t *testing.T, initLua ...string) *rexServer {
 	t.Helper()
 	testAtlantis(t)
 	dir, err := os.MkdirTemp("", "pjrex")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(initLua) > 0 {
+		if err := os.WriteFile(filepath.Join(dir, "init.lua"), []byte(strings.Join(initLua, "\n")), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	r := &rexServer{t: t, dir: dir, sock: filepath.Join(dir, "s")}
 	t.Cleanup(func() { r.stop(); os.RemoveAll(dir) })

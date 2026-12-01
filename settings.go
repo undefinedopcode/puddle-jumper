@@ -60,8 +60,9 @@ type Settings struct {
 	Profiles       []Profile `json:"profiles"`
 	DefaultProfile string    `json:"defaultProfile"`
 
-	Servers       []SavedServer `json:"servers,omitempty"`       // the Servers menu's
-	LastRexServer string        `json:"lastRexServer,omitempty"` // as Connect to Rex Server last had it
+	Servers       []SavedServer `json:"servers,omitempty"`        // the Servers menu's
+	LastRexServer string        `json:"lastRexServer,omitempty"`  // as Connect to Rex Server last had it
+	RexScripts    string        `json:"rexScriptsFile,omitempty"` // Lua sent to each Rex session (client.set_script)
 }
 
 // SavedServer is a server in the Servers menu, as PuddleJumper's: a Rex

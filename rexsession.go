@@ -81,6 +81,11 @@ type rexSession struct {
 	clientID string            // this client's, as the server knows it
 	owners   map[string]string // the blocks' owners, by block
 	taking   map[string]bool   // blocks being taken over
+
+	// The keymap and scripts (rexkeys.go).
+	keymap                     rexKeymap
+	keymapPending, keymapAgain bool
+	scriptsSent                bool
 }
 
 type rexWindow struct {
@@ -268,6 +273,13 @@ func (s *rexSession) events(c *rex.Conn, id string) {
 			case "session_destroyed":
 				s.pj.post(func() { s.end("") })
 			}
+		case "keymap_changed":
+			hash, _ := body["hash"].(string)
+			s.pj.post(func() {
+				if !s.keymap.loaded || hash != s.keymap.hash {
+					s.fetchKeymap()
+				}
+			})
 		case "session_destroyed":
 			if body["session_id"] == s.id {
 				s.pj.post(func() { s.end("") })

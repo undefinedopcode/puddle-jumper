@@ -249,6 +249,9 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 		}
 	}
 	term := pj.terminal(p)
+	if s := rexOf(tb); s != nil && s.keymap.loaded && p.rexBlock != "" {
+		term.CaptureKeys(true) // its keys go by the session's keymap
+	}
 	if follow {
 		term.ReportTyping(true) // typing takes it over
 		if p.rexScreen[0] > 0 && p.rexScreen[1] > 0 {

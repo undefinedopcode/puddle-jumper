@@ -170,6 +170,9 @@ func (c *Conn) InstanceID() string {
 	return id
 }
 
+// Error is the server's refusal of a call: its code and message.
+type Error = client.Error
+
 // NewKey is a fresh idempotency key.
 func NewKey() string {
 	b := make([]byte, 16)

@@ -234,6 +234,9 @@ func (pj *jumper) statusBar(t *zp.Theme) *zp.El {
 		info = append(info, pj.settings.resolve(p.profile).scheme)
 		right = strings.Join(info, "   ·   ")
 	}
+	if pj.statusMsg != "" {
+		left = pj.statusMsg
+	}
 	leftEl := zp.Text(left).Ellipsis().Shrink(1).MinW(zp.Px(0))
 	if pj.shot != nil { // for ten seconds after a screenshot
 		leftEl = zp.Row(

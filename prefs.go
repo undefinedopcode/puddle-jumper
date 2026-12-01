@@ -21,14 +21,15 @@ import (
 // command line's overrides); the file is written when the dialog closes.
 
 type prefsState struct {
-	open    bool
-	page    string // "appearance", "colours", "terminal", "window", "profiles", "servers"
-	profile string // the profile being edited
-	server  string // the saved server being edited
-	fonts   []string
-	dirty   bool                      // file has changes not written yet
-	filter  string                    // the scheme gallery's
-	gallery map[string]zp.ColorScheme // its schemes, loaded once a dialog
+	open       bool
+	page       string // "appearance", "colours", "terminal", "window", "profiles", "servers"
+	profile    string // the profile being edited
+	server     string // the saved server being edited
+	rexScripts string // the scripts file as Settings opened
+	fonts      []string
+	dirty      bool                      // file has changes not written yet
+	filter     string                    // the scheme gallery's
+	gallery    map[string]zp.ColorScheme // its schemes, loaded once a dialog
 	// The arguments field as typed (it isn't re-quoted under the caret).
 	args, argsFor string
 }
@@ -70,6 +71,7 @@ func (pj *jumper) saveSettings() {
 func (pj *jumper) openPrefs() {
 	p := &pj.prefs
 	p.open = true
+	p.rexScripts = pj.settings.RexScripts
 	if p.page == "" {
 		p.page = "appearance"
 	}
@@ -87,6 +89,12 @@ func (pj *jumper) openPrefs() {
 
 func (pj *jumper) closePrefs() {
 	pj.prefs.open = false
+	if pj.settings.RexScripts != pj.prefs.rexScripts {
+		// Sent again as the setting changes, as PuddleJumper does.
+		for _, s := range pj.rex {
+			s.sendScripts(nil)
+		}
+	}
 	pj.prefs.gallery = nil // schemes may be added before it opens again
 	pj.saveSettings()
 	if t := pj.current(); t != nil {
@@ -398,6 +406,13 @@ func (pj *jumper) terminalPage() *zp.El {
 			pj.field("Confirm pastes of several lines", "A shell may run each line as a command.", zp.Switch(t, "set.confirm", "", s.ConfirmPaste)),
 			pj.field("Drop the last newline", "So a pasted command waits for Enter.", zp.Switch(t, "set.trim", "", s.TrimPaste)),
 		),
+		pj.section("Rex",
+			pj.field("Scripts file", "Lua sent to each Rex session as it's attached: key handlers and actions of your own (client.set_script).",
+				zp.Row(
+					zp.TextInput(t, "set.rexscripts", s.RexScripts).Placeholder("~/.config/puddle-jumper/rex.lua").W(zp.Px(200)),
+					zp.Button(t, "set.rexscripts.send", "Send Now").Tooltip("Send it to every Rex session now"),
+				).Gap(6).Align(zp.Center)),
+		),
 	)
 }
 
@@ -528,6 +543,9 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			return true
 		}
 		switch e.ID {
+		case "set.rexscripts.send":
+			pj.saveSettings()
+			pj.resendScripts()
 		case "set.p.browse":
 			pj.chooseProfileDir(p.profile)
 		case "set.scheme-edit":
@@ -671,6 +689,8 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			edit(func(pr *Profile) { pr.Args = splitArgs(e.Text) })
 		case "set.p.dir":
 			edit(func(pr *Profile) { pr.Dir = optional(e.Text) })
+		case "set.rexscripts":
+			pj.change(func(s *Settings) { s.RexScripts = e.Text })
 		default:
 			return false
 		}

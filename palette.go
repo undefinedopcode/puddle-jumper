@@ -104,6 +104,9 @@ func (pj *jumper) palEntries() []palEntry {
 	cmd(cmdZoomIn, "Zoom In", "View", "font size bigger larger")
 	cmd(cmdZoomOut, "Zoom Out", "View", "font size smaller")
 	cmd(cmdZoomReset, "Reset Zoom", "View", "font size")
+	if len(pj.rex) > 0 {
+		cmd(cmdResendScripts, "Resend Rex Scripts", "Rex", "lua client scripts set_script keys")
+	}
 	cmd(cmdSettings, "Settings…", "App", "preferences options profiles scheme font")
 	cmd(cmdQuit, "Quit", "App", "exit close")
 	return es
