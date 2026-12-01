@@ -70,6 +70,12 @@ type rexSession struct {
 	lastErr    error           // why the last failed
 	creates    []pendingCreate // lost with a connection, to send again
 	spare      *pane           // a layout with no block in it (it shouldn't happen)
+
+	// Signing in (rexsignin.go).
+	auth        rexAuth        // how the server's signed in to
+	principal   map[string]any // who the connection's signed in as (server.whoami)
+	signedOut   bool           // signed out: waiting for Sign In
+	needsSignIn bool           // refused: retrying won't help until Sign In
 }
 
 type rexWindow struct {
@@ -128,6 +134,7 @@ func (pj *jumper) newRexSession(ws *workspace, addr, session string, ep client.E
 		s.host = hostOfAddress(addr)
 	}
 	s.trust = pj.trust()
+	s.auth = pj.rexAuthFor(addr)
 	pj.rex = append(pj.rex, s)
 	return s
 }
@@ -164,7 +171,8 @@ func (pj *jumper) trust() *rex.Trust {
 // connect connects, makes the session if there isn't one, and attaches
 // (from a goroutine of its own).
 func (s *rexSession) connect(ep client.Endpoint) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	// Long enough for a sign-in in the browser (a certificate login).
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 	defer cancel()
 	// A failure to reach the server leaves a session it had (one attached
 	// before, or restored) waiting for it; anything else ends it.
@@ -174,6 +182,9 @@ func (s *rexSession) connect(ep client.Endpoint) {
 				return
 			}
 			s.connecting = false
+			if refusedErr(err) {
+				s.needsSignIn = true
+			}
 			if away && (s.offline || s.restored) {
 				s.goOffline(err)
 				return
@@ -181,7 +192,7 @@ func (s *rexSession) connect(ep client.Endpoint) {
 			s.end(err.Error())
 		})
 	}
-	c, err := rex.Dial(ctx, ep, rex.Options{Trust: s.trust})
+	c, err := s.auth.dial(ctx, ep)
 	if err != nil {
 		var u *rex.UntrustedError
 		fail(err, !errors.As(err, &u))

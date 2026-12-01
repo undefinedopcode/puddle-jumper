@@ -59,9 +59,9 @@ func (pj *jumper) chooseRexSession(addr, name string) {
 		d.stage, d.err = "failed", fmt.Sprintf("“%s” is not a server address: %v", addr, err)
 		return
 	}
-	gen, trust := d.gen, pj.trust()
+	gen, auth := d.gen, pj.rexAuthFor(addr)
 	go func() {
-		list, err := listRexSessions(ep, trust)
+		list, err := listRexSessions(ep, auth)
 		pj.post(func() {
 			if pj.rexConnect != d || d.gen != gen {
 				return
@@ -80,10 +80,11 @@ func (pj *jumper) chooseRexSession(addr, name string) {
 }
 
 // listRexSessions connects and asks for the server's sessions.
-func listRexSessions(ep client.Endpoint, trust *rex.Trust) ([]rexListed, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+func listRexSessions(ep client.Endpoint, auth rexAuth) ([]rexListed, error) {
+	// Long enough for a sign-in in the browser (a certificate login).
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 	defer cancel()
-	c, err := rex.Dial(ctx, ep, rex.Options{Trust: trust})
+	c, err := auth.dial(ctx, ep)
 	if err != nil {
 		return nil, err
 	}
@@ -322,7 +323,6 @@ func (pj *jumper) currentRex() *rexSession {
 // serversMenu is the menu bar's Servers menu.
 func (pj *jumper) serversMenu(item func(id, label string, run func()) zp.MenuBarItem) zp.MenuBarItem {
 	m := zp.MenuBarItem{Label: "&Servers"}
-	amp := func(s string) string { return strings.ReplaceAll(s, "&", "&&") }
 	for _, sv := range pj.settings.Servers {
 		label := amp(sv.displayName())
 		if sv.Kind == "tmux" {
@@ -335,6 +335,7 @@ func (pj *jumper) serversMenu(item func(id, label string, run func()) zp.MenuBar
 	}
 	m.Items = append(m.Items, item("srv.rex", "Connect to &Rex Server…", pj.newRexTab))
 	if s := pj.currentRex(); s != nil {
+		m.Items = append(m.Items, pj.signInItems(s, item)...)
 		m.Items = append(m.Items, zp.MenuBarItem{Separator: true},
 			item("srv.detach", "&Detach Rex Session “"+amp(s.label)+"”", func() { s.detach() }),
 			item("srv.rename", "Re&name Rex Session “"+amp(s.label)+"”…", func() {

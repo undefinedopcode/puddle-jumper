@@ -52,6 +52,7 @@ type jumper struct {
 	rexEnding    *rexSession          // asking before ending a Rex session
 	rexDragging  *rexDrag             // a floating Rex pane being moved or sized
 	rexTrust     *rex.Trust           // certificates trusted by hash, loaded when first wanted
+	rexSignIns   rexSignIns           // sign-ins to Rex servers, for the run (rexsignin.go)
 	tmuxList     []string             // this computer's tmux sessions, for the menu
 	tmuxEdit     *tmuxDraft           // the New Session / Connect to Host dialog
 	dragging     *tmuxDrag            // a tmux divider being dragged

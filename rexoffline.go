@@ -50,8 +50,10 @@ type pendingCreate struct {
 func (s *rexSession) attachedTo(c *rex.Conn, id string, view map[string]any) {
 	back := s.offline
 	s.conn, s.id, s.attached, s.connecting, s.offline = c, id, true, false, false
+	s.signedOut, s.needsSignIn = false, false
 	s.retryGen++
 	s.lastErr = nil
+	s.fetchPrincipal()
 	if back {
 		// A restarted server counts its views from the start again; focus
 		// asked for on the old connection has no answer coming.
@@ -92,6 +94,12 @@ func (s *rexSession) goOffline(err error) {
 	s.conn, s.attached, s.offline, s.connecting, s.lastErr = nil, false, true, false, err
 	for _, st := range s.streams {
 		st.SetConn(nil)
+	}
+	if s.signedOut || s.needsSignIn {
+		// Trying again won't help: Sign In does.
+		s.retryGen++
+		s.retryAt = time.Time{}
+		return
 	}
 	s.scheduleRetry()
 }
@@ -141,6 +149,7 @@ func (s *rexSession) reconnect() {
 	}
 	s.retryGen++
 	s.connecting = true
+	s.auth = s.pj.rexAuthFor(s.addr)
 	go s.connect(ep)
 }
 
@@ -162,8 +171,17 @@ func (s *rexSession) offlineNote(t *tab) *zp.El {
 	th := s.pj.theme
 	text := "Connecting to " + s.where() + "…"
 	detail := ""
+	button := "Reconnect"
 	switch {
 	case s.connecting:
+	case s.signedOut:
+		text = "Signed out of " + s.where() + "."
+		detail = "The session is kept on the server while it runs. Sign in to connect again."
+		button = "Sign In"
+	case s.needsSignIn:
+		text = s.where() + " needs a sign-in."
+		detail = "Sign In tries again; Close Tabs leaves the session on the server."
+		button = "Sign In"
 	case !s.retryAt.IsZero():
 		secs := int(time.Until(s.retryAt).Seconds() + 0.99)
 		text = "Lost the connection to " + s.where() + "."
@@ -172,7 +190,7 @@ func (s *rexSession) offlineNote(t *tab) *zp.El {
 		text = s.where() + " isn't answering."
 		detail = "Reconnect tries again; Close Tabs leaves the session on the server."
 	}
-	if s.lastErr != nil && !s.connecting {
+	if s.lastErr != nil && !s.connecting && !s.signedOut {
 		detail = strings.TrimSpace(detail + " " + firstLine(s.lastErr.Error()))
 	}
 	box := zp.Col(
@@ -180,7 +198,7 @@ func (s *rexSession) offlineNote(t *tab) *zp.El {
 		zp.Text(detail).Size(th.FontSize-1).Fg(th.TextDim).Wrap(),
 		zp.Row(zp.Spacer(),
 			zp.Button(th, t.id+".rexoff.close", "Close Tabs"),
-			disable(zp.PrimaryButton(th, t.id+".rexoff.retry", "Reconnect"), s.connecting)).Gap(8).Margin(4, 0, 0, 0),
+			disable(zp.PrimaryButton(th, t.id+".rexoff.retry", button), s.connecting)).Gap(8).Margin(4, 0, 0, 0),
 	).Gap(8).Padding(16).W(zp.Px(420)).Bg(th.Surface).Radius(10).Border(1, th.Border).
 		Shadow(zp.Shadow{Y: 6, Blur: 24, Color: zp.Hex("#000000").WithAlpha(0.45)}).Place(zp.Center, zp.Center)
 	return zp.Stack(zp.Col().Grow(1).Bg(zp.Hex("#000000").WithAlpha(0.35)), box).Grow(1)
@@ -208,6 +226,7 @@ func (pj *jumper) rexOfflineEvent(ev zp.Event) bool {
 	switch {
 	case strings.HasSuffix(e.ID, ".retry"):
 		s.attempt = 0
+		s.signedOut, s.needsSignIn = false, false // Sign In: connects, signing in afresh
 		s.reconnect()
 	case strings.HasSuffix(e.ID, ".close"):
 		s.end("")

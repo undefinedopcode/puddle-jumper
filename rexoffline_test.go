@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -26,11 +28,38 @@ type rexServer struct {
 	cmd  *exec.Cmd
 }
 
+// testAtlantis is atlantis at the version go.mod pins, built once for
+// the tests (an installed one may be older than the client).
+func testAtlantis(t *testing.T) string {
+	t.Helper()
+	atlantisOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "pjatl")
+		if err != nil {
+			atlantisErr = err
+			return
+		}
+		atlantisBin = filepath.Join(dir, "atlantis")
+		cmd := exec.Command("go", "build", "-o", atlantisBin, "github.com/undefinedopcode/atlantis/cmd/atlantis")
+		cmd.Env = append(os.Environ(), "GOWORK=off")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			atlantisErr = fmt.Errorf("building atlantis: %v: %s", err, out)
+		}
+	})
+	if atlantisErr != nil {
+		t.Skip(atlantisErr)
+	}
+	return atlantisBin
+}
+
+var (
+	atlantisOnce sync.Once
+	atlantisBin  string
+	atlantisErr  error
+)
+
 func newRexServer(t *testing.T) *rexServer {
 	t.Helper()
-	if _, err := exec.LookPath("atlantis"); err != nil {
-		t.Skip("no atlantis to test against")
-	}
+	testAtlantis(t)
 	dir, err := os.MkdirTemp("", "pjrex")
 	if err != nil {
 		t.Fatal(err)
@@ -44,7 +73,7 @@ func newRexServer(t *testing.T) *rexServer {
 func (r *rexServer) start() {
 	r.t.Helper()
 	d := r.dir
-	r.cmd = exec.Command("atlantis", "serve", "-socket", r.sock, "-listen", "", "-restore=true", "-shell", "/bin/sh",
+	r.cmd = exec.Command(testAtlantis(r.t), "serve", "-socket", r.sock, "-listen", "", "-restore=true", "-shell", "/bin/sh",
 		"-state-dir", filepath.Join(d, "state"), "-config", filepath.Join(d, "init.lua"))
 	r.cmd.Env = append(os.Environ(), "XDG_CONFIG_HOME="+d, "XDG_STATE_HOME="+d, "PS1=$ ")
 	if err := r.cmd.Start(); err != nil {

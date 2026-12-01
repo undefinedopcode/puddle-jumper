@@ -113,6 +113,14 @@ func Dial(ctx context.Context, ep client.Endpoint, o Options) (*Conn, error) {
 	return &Conn{Conn: c, Endpoint: ep}, nil
 }
 
+// HTTPClient is for a server's http(s) sign-in: trusting what Dial would.
+func HTTPClient(ep client.Endpoint, t *Trust) *http.Client {
+	return &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{
+		Proxy:           http.ProxyFromEnvironment,
+		TLSClientConfig: t.config(hostname(ep), func(*UntrustedError) {}),
+	}}
+}
+
 // explain says what a failed connection means, where the error alone
 // wouldn't: a server answering without TLS, nobody there.
 func explain(ep client.Endpoint, err error) error {
