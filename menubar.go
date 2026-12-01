@@ -102,6 +102,7 @@ func (pj *jumper) menuBar() ([]zp.MenuBarItem, map[string]func()) {
 		disabled(cmd(cmdSplitRight, "Split &Right"), none),
 		disabled(cmd(cmdSplitDown, "Split &Down"), none),
 		disabled(cmd(cmdClosePane, "C&lose Pane"), none),
+		disabled(cmd(cmdUndoClose, "&Undo Close"), pj.undoable() == nil),
 		disabled(cmd(cmdNextPane, "Ne&xt Pane"), none),
 		disabled(cmd(cmdPrevPane, "Pre&vious Pane"), none),
 		sep,

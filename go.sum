@@ -62,8 +62,8 @@ github.com/tailscale/wireguard-go v0.0.0-20260715223240-2e01ba5b00f0 h1:CnIEL2n7
 github.com/tailscale/wireguard-go v0.0.0-20260715223240-2e01ba5b00f0/go.mod h1:6SerzcvHWQchKO2BfNdmquA77CHSECZuFl+D9fp4RnI=
 github.com/undefinedopcode/atlantis v0.0.0-20261201003253-68000abe91e4 h1:0GPgNphFg7/dGO6aLcaP2HFLyv6WaeKkluFgYKNLdds=
 github.com/undefinedopcode/atlantis v0.0.0-20261201003253-68000abe91e4/go.mod h1:qcXU11gLkm2xM6BR1cIfAzmafcSAHTL00OqqLRbWkwc=
-github.com/undefinedopcode/zeropoint v0.0.0-20261201002420-dd74e7d842b1 h1:gD8fQX/VbwHC/tf0uDRKBSFP42yjv7rkLsd7+LXD5Wg=
-github.com/undefinedopcode/zeropoint v0.0.0-20261201002420-dd74e7d842b1/go.mod h1:czanZu0uTCVRlsyCDBWgsaUm3z+kcNOe+pXzswLUpMk=
+github.com/undefinedopcode/zeropoint v0.0.0-20261201005538-17090b8621e4 h1:/TSoK7YP92dBEqKa0Ly6B0CUxKzdJ3ZLm4vPJdD/Brk=
+github.com/undefinedopcode/zeropoint v0.0.0-20261201005538-17090b8621e4/go.mod h1:czanZu0uTCVRlsyCDBWgsaUm3z+kcNOe+pXzswLUpMk=
 github.com/x448/float16 v0.8.4 h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=
 github.com/x448/float16 v0.8.4/go.mod h1:14CWIYCyZA/cWjXOioeEpHeN/83MdbZDRQHoFcYsOfg=
 github.com/yuin/gopher-lua v1.1.2 h1:yF/FjE3hD65tBbt0VXLE13HWS9h34fdzJmrWRXwobGA=

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"testing"
+	"time"
 
 	zp "github.com/undefinedopcode/zeropoint"
 
@@ -160,4 +161,124 @@ func serverRatio(t *testing.T, c *rex.Conn, session, window string) float64 {
 		return float64(float32(r))
 	}
 	return 0
+}
+
+// Zoom, float (moved by its title bar), dock, swap, move a pane to
+// another window, undo a close, and move a window to another session.
+func TestRexPanes(t *testing.T) {
+	ep := rexTestServer(t)
+	pj := testJumper(t)
+	pj.theme = &zp.DarkTheme
+	pj.posts = make(chan func(), 256)
+	w := &workspace{id: "w", name: "W"}
+	pj.spaces = []*workspace{w}
+	if err := pj.attachRex(ep.Socket, ""); err != nil {
+		t.Fatal(err)
+	}
+	pump(t, pj, "the window", func() bool { return len(w.tabs) == 1 && w.tabs[0].root != nil })
+	s := pj.rex[0]
+	one := w.tabs[0]
+	rw := s.windows[one.rexWindow]
+	a := one.root
+	s.split(a, true)
+	pump(t, pj, "the split", func() bool { return len(one.root.leaves()) == 2 })
+	b := one.root.leaves()[1]
+	s.setArea(one, 1000, 600)
+	draws := func() { pj.view() }
+
+	// Zoomed: the window shows it alone; then put back.
+	pj.focus(one, a)
+	pj.command(cmdZoomPane)
+	pump(t, pj, "the zoom", func() bool { return rw.zoom == a })
+	draws()
+	pj.command(cmdZoomPane)
+	pump(t, pj, "the unzoom", func() bool { return rw.zoom == nil })
+
+	// Floated: over the window, still found in the tab; its title bar
+	// moves it, on the server too.
+	pj.focus(one, b)
+	pj.command(cmdFloatPane)
+	pump(t, pj, "the float", func() bool { return len(rw.floats) == 1 && b.rexLayer != "" })
+	if one.root.find(b.id) == nil || !one.root.layers || rw.tiled != a {
+		t.Fatalf("float: found %v, layers %v", one.root.find(b.id) != nil, one.root.layers)
+	}
+	draws()
+	f := rw.floats[0]
+	was := f.bounds
+	pj.dispatch(zp.Drag{ID: b.id + ".float-move", Phase: zp.DragStart})
+	pj.dispatch(zp.Drag{ID: b.id + ".float-move", Phase: zp.DragMove, DX: -50, DY: 30})
+	pj.dispatch(zp.Drag{ID: b.id + ".float-move", Phase: zp.DragEnd, DX: -100, DY: 60})
+	// Kept in the window: a pane as tall as it can't go down.
+	want := [4]float32{was[0] - 0.1, min(was[1]+0.1, 1-was[3]), was[2], was[3]}
+	if f.bounds != want {
+		t.Fatalf("bounds %v, want %v", f.bounds, want)
+	}
+	f.moved = time.Time{} // the server's from now on
+	pump(t, pj, "the server's bounds", func() bool {
+		s.fetchView()
+		return len(rw.floats) == 1 && near(rw.floats[0].bounds, want)
+	})
+
+	// Docked back beside a.
+	pj.focus(one, b)
+	pj.command(cmdFloatPane)
+	pump(t, pj, "the dock", func() bool { return len(rw.floats) == 0 && len(one.root.leaves()) == 2 && !one.root.layers })
+
+	// Swapped.
+	pj.focus(one, a)
+	pj.command(cmdSwapPane)
+	pump(t, pj, "the swap", func() bool { return one.root.leaves()[0] == b })
+
+	// Moved into a new window.
+	s.newWindow()
+	pump(t, pj, "the second window", func() bool { return len(w.tabs) == 2 && w.tabs[1].root != nil })
+	two := w.tabs[1]
+	pj.show(0)
+	pj.focus(one, a)
+	pj.command("rex.move." + two.rexWindow)
+	pump(t, pj, "the move", func() bool { return len(two.root.leaves()) == 2 && len(one.root.leaves()) == 1 })
+
+	// Closed, then brought back.
+	if pj.undoable() != nil {
+		t.Fatal("undo offered before a close")
+	}
+	s.closePane(two, a)
+	pump(t, pj, "the close", func() bool { return len(two.root.leaves()) == 1 })
+	if pj.undoable() != s {
+		t.Fatal("no undo")
+	}
+	pj.command(cmdUndoClose)
+	pump(t, pj, "the undo", func() bool { return len(two.root.leaves()) == 2 })
+
+	// Moved to another session (not attached here): it's attached to, and
+	// the window shown there.
+	other, err := rex.Dial(context.Background(), ep, rex.Options{Name: "other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	r, err := other.Call(context.Background(), "session.create", rex.Object{"label": "elsewhere",
+		"initial_windows": []any{rex.Object{"layout": rexShell()}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	to, _ := r["session_id"].(string)
+	moved := two.rexWindow
+	s.transferWindow(two, to)
+	pump(t, pj, "the window in the other session", func() bool {
+		cur := pj.current()
+		return len(pj.rex) == 2 && cur != nil && cur.rexWindow == moved && rexOf(cur) == pj.rex[1]
+	})
+	if len(s.windows) != 1 || len(pj.rex[1].windows) != 2 {
+		t.Fatalf("windows %d here, %d there", len(s.windows), len(pj.rex[1].windows))
+	}
+}
+
+func near(a, b [4]float32) bool {
+	for i := range a {
+		if d := a[i] - b[i]; d > 0.001 || d < -0.001 {
+			return false
+		}
+	}
+	return true
 }

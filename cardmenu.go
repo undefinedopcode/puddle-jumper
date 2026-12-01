@@ -44,6 +44,7 @@ func (pj *jumper) cardMenu(tb *tab) *zp.El {
 		zp.MenuSeparator(t),
 		zp.MenuItem(t, "cm.new", "New Tab", "Ctrl+Shift+T"))
 	items = append(items, pj.rexNewOn(tb)...)
+	items = append(items, pj.rexCardMenu(tb)...)
 	return zp.Menu(t, items...).MinW(zp.Px(220))
 }
 
@@ -160,7 +161,7 @@ func (pj *jumper) cardEvent(ev zp.Event) bool {
 		case id == "cm.new":
 			pj.command(cmdNewTab)
 		default:
-			pj.rexNewOnEvent(tb, id)
+			pj.rexCardEvent(tb, id)
 		}
 	default:
 		return false

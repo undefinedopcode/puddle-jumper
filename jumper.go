@@ -49,6 +49,7 @@ type jumper struct {
 	rexConnect   *rexConnect          // the New Rex Tab dialog (rexconnect.go)
 	rexRenaming  *rexRename           // the Rename Rex Session dialog
 	rexEnding    *rexSession          // asking before ending a Rex session
+	rexDragging  *rexDrag             // a floating Rex pane being moved or sized
 	rexTrust     *rex.Trust           // certificates trusted by hash, loaded when first wanted
 	tmuxList     []string             // this computer's tmux sessions, for the menu
 	tmuxEdit     *tmuxDraft           // the New Session / Connect to Host dialog
@@ -427,6 +428,9 @@ func (pj *jumper) paneOf(id string) (*workspace, *tab, *pane) {
 }
 
 func (pj *jumper) command(id string) {
+	if pj.rexCommand(id) {
+		return
+	}
 	t := pj.current()
 	w := pj.space()
 	var err error
@@ -539,11 +543,17 @@ func (pj *jumper) run() {
 			}
 			ev = e
 		}
-		if pj.menuEvent(ev) || pj.tabsEvent(ev) || pj.termMenuEvent(ev) || pj.shotEvent(ev) || pj.findEvent(ev) || pj.tmuxCloseEvent(ev) || pj.rexCloseEvent(ev) || pj.rexConnectEvent(ev) || pj.rexSessionEvent(ev) || pj.tmuxDragEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
-			continue
-		}
-		pj.handle(ev)
+		pj.dispatch(ev)
 	}
+}
+
+// dispatch hands an event to whichever part of the app it's for: the
+// dialogs, menus and drags first, then handle.
+func (pj *jumper) dispatch(ev zp.Event) {
+	if pj.menuEvent(ev) || pj.tabsEvent(ev) || pj.termMenuEvent(ev) || pj.shotEvent(ev) || pj.findEvent(ev) || pj.tmuxCloseEvent(ev) || pj.rexPaneEvent(ev) || pj.rexCloseEvent(ev) || pj.rexConnectEvent(ev) || pj.rexSessionEvent(ev) || pj.tmuxDragEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
+		return
+	}
+	pj.handle(ev)
 }
 
 func (pj *jumper) handle(ev zp.Event) {

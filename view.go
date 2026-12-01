@@ -220,8 +220,11 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 			button("split-right", zp.IconColumns, "Split right (Ctrl+Shift+E)"),
 			button("split-down", zp.IconRows, "Split down (Ctrl+Shift+O)"),
 			button("close", zp.IconClose, "Close pane (Ctrl+Shift+X)"),
-		).Class("pane-buttons").Gap(2).Transition(t.Transition),
+		).Kids(pj.rexPaneButtons(t, tb, p)...).Class("pane-buttons").Gap(2).Transition(t.Transition),
 	).Align(zp.Center).Gap(8).H(zp.Px(30)).Padding(0, 6, 0, 10)
+	if p.rexLayer != "" { // a floating Rex pane: its title bar moves it
+		strip.ID(p.id + ".float-move").Draggable().Cursor(zp.CursorMove)
+	}
 
 	border := t.Border
 	if p.edge != nil && pj.settings.MarginFollows {
@@ -408,6 +411,9 @@ func (pj *jumper) thumbH() float32 {
 // thumb is a tab's preview: its panes' terminals, arranged as its splits
 // are, the focused one outlined when there are several.
 func (pj *jumper) thumb(tb *tab, p *pane) *zp.El {
+	if p.layers {
+		return pj.thumb(tb, p.a) // a Rex window's tiled panes
+	}
 	t := pj.paneChrome(tb.focus)
 	if p.leaf() {
 		e := zp.TerminalPreview(t, p.term).Grow(1).Radius(4).Clip()

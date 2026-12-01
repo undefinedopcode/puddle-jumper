@@ -32,7 +32,7 @@ func (pj *jumper) termMenuItems(p *pane) *zp.El {
 	if p.term == nil || p.term.Selection() == "" {
 		copyItem = disable(copyItem, true)
 	}
-	return zp.Menu(t,
+	items := []*zp.El{
 		copyItem,
 		zp.MenuItem(t, "tm.paste", "Paste", "Ctrl+Shift+V"),
 		zp.MenuSeparator(t),
@@ -50,7 +50,9 @@ func (pj *jumper) termMenuItems(p *pane) *zp.El {
 		item("zoom-in", "Zoom In", cmdZoomIn),
 		item("zoom-out", "Zoom Out", cmdZoomOut),
 		item("zoom-reset", "Reset Zoom", cmdZoomReset),
-	).MinW(zp.Px(240))
+	}
+	items = append(items, pj.rexTermMenu(p)...)
+	return zp.Menu(t, items...).MinW(zp.Px(240))
 }
 
 // termMenuEvent opens, runs and closes the menu; it reports whether ev

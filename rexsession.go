@@ -57,11 +57,27 @@ type rexSession struct {
 	dragged   map[string]time.Time // splits this client resized, and when
 	resizing  map[string]bool      // a resize waiting to go
 	focusing  int                  // focus asked for and not answered: views until then are stale
+	closedAt  time.Time            // a pane or window last closed here (Undo Close)
+	show      string               // a window to show once it's here (moved here)
 }
 
 type rexWindow struct {
-	tab   *tab
-	label string
+	tab       *tab
+	label     string
+	tiled     *pane       // the tiled layer's panes (nil: none tiled)
+	floats    []*rexFloat // floating layers, the topmost last
+	zoom      *pane       // a block zoomed over the whole window
+	tiledZoom *pane       // one zoomed in the tiled layer (floats still over it)
+	area      [2]float32  // the tab's room, in pixels
+}
+
+// rexFloat is a floating layer: its panes, where it is (a fraction of the
+// window: x, y, width, height).
+type rexFloat struct {
+	layer  string
+	bounds [4]float32
+	root   *pane
+	moved  time.Time // this client moved it: views from before keep its place
 }
 
 var _ remoteSession = (*rexSession)(nil)
@@ -266,8 +282,7 @@ func (s *rexSession) applyView(v map[string]any) {
 	for _, wv := range wins {
 		w, _ := wv.(map[string]any)
 		id, _ := w["window_id"].(string)
-		layout := tiledLayout(w)
-		if id == "" || layout == nil {
+		if id == "" || len(layersOf(w)) == 0 {
 			continue
 		}
 		seen[id] = true
@@ -284,7 +299,7 @@ func (s *rexSession) applyView(v map[string]any) {
 		}
 		t := rw.tab
 		focus := t.focus
-		t.root = s.tree(layout, nil, blocks, splits)
+		s.layers(rw, w, blocks, splits)
 		// The server's focus, unless this client's asked for its own since.
 		if fb, _ := w["focused_block_id"].(string); fb != "" && s.panes[fb] != nil && s.focusing == 0 {
 			focus = s.panes[fb]
@@ -323,6 +338,10 @@ func (s *rexSession) applyView(v map[string]any) {
 			s.activate(rw.tab)
 		}
 	}
+	if rw := s.windows[s.show]; rw != nil {
+		s.show = ""
+		s.pj.goToTab(rw.tab.id)
+	}
 	if len(s.windows) == 0 {
 		s.end("")
 	}
@@ -341,6 +360,106 @@ func defaultLabel(l string) bool {
 		}
 	}
 	return true
+}
+
+// layers makes a window's panes: the tiled layer's tree, each floating
+// layer's, and the zoom. The tab's root holds them all (a pane in any is
+// found in it), the tiled tree first, under "layers" nodes that aren't
+// drawn as splits: the window's view draws the layers itself.
+func (s *rexSession) layers(rw *rexWindow, w map[string]any, blocks, splits map[string]bool) {
+	had := map[string]*rexFloat{}
+	for _, f := range rw.floats {
+		had[f.layer] = f
+	}
+	rw.tiled, rw.floats = nil, nil
+	for _, lv := range layersOf(w) {
+		l, _ := lv.(map[string]any)
+		layout, _ := l["layout"].(map[string]any)
+		if layout == nil || !hasBlock(layout) {
+			continue
+		}
+		root := s.tree(layout, nil, blocks, splits)
+		switch l["kind"] {
+		case "tiled":
+			rw.tiled = root
+		case "floating":
+			id, _ := l["layer_id"].(string)
+			f := had[id]
+			if f == nil {
+				f = &rexFloat{layer: id}
+			}
+			f.root = root
+			if b := rectOf(l["bounds"]); b != [4]float32{} && time.Since(f.moved) > time.Second {
+				f.bounds = b
+			}
+			markFloat(root, id)
+			rw.floats = append(rw.floats, f)
+		}
+	}
+	root := rw.tiled
+	for _, f := range rw.floats {
+		if root == nil {
+			root = f.root
+			continue
+		}
+		n := &pane{id: s.pj.id("layers"), layers: true, a: root, b: f.root, ratio: 1}
+		root.parent, f.root.parent = n, n
+		root = n
+	}
+	if root == nil {
+		root = s.blank(nil)
+	}
+	rw.tab.root = root
+	zoomed := func(k string) *pane {
+		if b, _ := w[k].(string); b != "" {
+			return s.panes[b]
+		}
+		return nil
+	}
+	rw.zoom, rw.tiledZoom = zoomed("zoomed_block_id"), zoomed("tiled_zoomed_block_id")
+}
+
+// layersOf is a window's layers, bottom first.
+func layersOf(w map[string]any) []any {
+	l, _ := w["layers"].([]any)
+	return l
+}
+
+// hasBlock reports whether a layout has a block in it.
+func hasBlock(l map[string]any) bool {
+	if b, _ := l["block_id"].(string); b != "" {
+		return true
+	}
+	sp, _ := l["split"].(map[string]any)
+	for _, k := range []string{"before", "after"} {
+		if kid, _ := sp[k].(map[string]any); kid != nil && hasBlock(kid) {
+			return true
+		}
+	}
+	return false
+}
+
+// markFloat notes a floating layer's panes as its.
+func markFloat(p *pane, layer string) {
+	p.rexLayer = layer
+	if !p.leaf() {
+		markFloat(p.a, layer)
+		markFloat(p.b, layer)
+	}
+}
+
+// rectOf reads a rect as Rex sends it, [x, y, w, h].
+func rectOf(v any) [4]float32 {
+	a, _ := v.([]any)
+	var r [4]float32
+	if len(a) != 4 {
+		return r
+	}
+	for i := range a {
+		f, _ := a[i].(float64)
+		r[i] = float32(f)
+	}
+	return r
 }
 
 // tiledLayout is a window's tiled layer's layout.
@@ -427,7 +546,7 @@ func (s *rexSession) tree(l map[string]any, parent *pane, blocks, splits map[str
 	if b, _ := l["block_id"].(string); b != "" {
 		blocks[b] = true
 		p := s.paneFor(b)
-		p.parent = parent
+		p.parent, p.rexLayer = parent, ""
 		return p
 	}
 	sp, _ := l["split"].(map[string]any)
@@ -455,6 +574,7 @@ func (s *rexSession) tree(l map[string]any, parent *pane, blocks, splits map[str
 			s.splits[id] = n
 		}
 	}
+	n.rexLayer = ""
 	splits[id] = true
 	n.parent, n.vertical = parent, sp["direction"] == "vertical"
 	// A split being dragged here keeps the drag's ratio: views from
@@ -692,6 +812,7 @@ func (s *rexSession) closePane(t *tab, p *pane) {
 		s.closeTab(t)
 		return
 	}
+	s.closedAt = time.Now()
 	s.call("block.close", rex.Object{"block_id": p.rexBlock, "undoable": true})
 }
 
@@ -707,6 +828,7 @@ func (s *rexSession) closeTab(t *tab) {
 
 func (s *rexSession) closeWindow(t *tab) {
 	if w := s.windowOf(t); w != "" {
+		s.closedAt = time.Now()
 		s.call("session.close_window", rex.Object{"window_id": w, "undoable": true})
 	}
 }
@@ -718,12 +840,55 @@ func (s *rexSession) rename(t *tab, name string) {
 }
 
 // The panes size themselves: each terminal tells the server its size.
-func (s *rexSession) setArea(*tab, float32, float32) {}
-func (s *rexSession) setCell(float32, float32)       {}
-func (s *rexSession) statusReported(*pane)           {}
-func (s *rexSession) clearHistory(*pane)             {} // the server's copy is its own
+func (s *rexSession) setArea(t *tab, w, h float32) {
+	if rw := s.windows[t.rexWindow]; rw != nil {
+		rw.area = [2]float32{w, h}
+	}
+}
+func (s *rexSession) setCell(float32, float32) {}
+func (s *rexSession) statusReported(*pane)     {}
+func (s *rexSession) clearHistory(*pane)       {} // the server's copy is its own
 
-func (s *rexSession) view(t *tab) *zp.El { return s.pj.paneView(t, t.root) }
+// view draws a window: its tiled layer, its floating layers over it, or
+// the block zoomed over the whole window.
+func (s *rexSession) view(t *tab) *zp.El {
+	rw := s.windows[t.rexWindow]
+	if rw == nil {
+		return s.pj.paneView(t, t.root)
+	}
+	if rw.zoom != nil {
+		return s.pj.paneView(t, rw.zoom)
+	}
+	var layers []*zp.El
+	switch {
+	case rw.tiledZoom != nil:
+		layers = append(layers, s.pj.paneView(t, rw.tiledZoom))
+	case rw.tiled != nil:
+		layers = append(layers, s.pj.paneView(t, rw.tiled))
+	default:
+		layers = append(layers, zp.Col().Grow(1))
+	}
+	for _, f := range rw.floats {
+		layers = append(layers, s.floatView(t, rw, f))
+	}
+	return zp.Stack(layers...).Grow(1)
+}
+
+// floatView is a floating layer, where its bounds put it in the window,
+// with a grip at its corner to resize it (its title bar moves it).
+func (s *rexSession) floatView(t *tab, rw *rexWindow, f *rexFloat) *zp.El {
+	area := rw.area
+	if area[0] <= 0 || area[1] <= 0 {
+		area = [2]float32{max(400, s.pj.winW-s.pj.settings.SidebarWidth), max(300, s.pj.winH-80)}
+	}
+	b := f.bounds
+	x, y, w, h := b[0]*area[0], b[1]*area[1], max(120, b[2]*area[0]), max(80, b[3]*area[1])
+	grip := zp.Col().ID("rexfloat."+f.layer+".size").Draggable().Cursor(zp.CursorResizeNWSE).
+		W(zp.Px(16)).H(zp.Px(16)).Place(zp.End, zp.End)
+	return zp.Stack(s.pj.paneView(t, f.root), grip).Radius(10).
+		Shadow(zp.Shadow{Y: 6, Blur: 24, Color: zp.Hex("#000000").WithAlpha(0.45)}).
+		W(zp.Px(w)).H(zp.Px(h)).Grow(0).Shrink(0).Place(zp.Start, zp.Start).Margin(y, 0, 0, x)
+}
 
 func (s *rexSession) detail() string {
 	d := "Rex " + s.label

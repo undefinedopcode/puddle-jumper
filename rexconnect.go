@@ -30,6 +30,7 @@ type rexConnect struct {
 	sessions  []rexListed
 	choice    string // the session picked; "" a new one
 	gen       int    // the listing's, so a cancelled one's answer is dropped
+	move      *tab   // Move Window to Other Session: the window moved
 }
 
 type rexListed struct{ id, label string }
@@ -122,6 +123,13 @@ func (pj *jumper) openRexChoice() {
 		return
 	}
 	pj.rexConnect = nil
+	if d.move != nil {
+		if s := rexOf(d.move); s != nil && d.choice != "" {
+			s.transferWindow(d.move, d.choice)
+		}
+		pj.refocus()
+		return
+	}
 	if d.name == "" {
 		pj.change(func(s *Settings) { s.LastRexServer = d.addr })
 		pj.saveSettings()
@@ -180,8 +188,17 @@ func (pj *jumper) rexConnectView() *zp.El {
 		item := func(key, label, detail string) *zp.El {
 			return zp.Col(zp.Text(label), note(detail)).Key(key).Padding(6, 10).Gap(1)
 		}
-		items := []*zp.El{item("new", "New session", "A shell in a new session")}
+		var items []*zp.El
+		title := "A session on " + where
+		if d.move == nil {
+			items = append(items, item("new", "New session", "A shell in a new session"))
+		} else {
+			title = "Move “" + tabTitle(d.move) + "” to"
+		}
 		for _, s := range d.sessions {
+			if m := rexOf(d.move); m != nil && s.id == m.id {
+				continue
+			}
 			label := s.label
 			if label == "" {
 				label = "Session"
@@ -189,12 +206,19 @@ func (pj *jumper) rexConnectView() *zp.El {
 			items = append(items, item(s.id, label, shortID(s.id)))
 		}
 		choice := d.choice
-		if choice == "" {
+		if choice == "" && d.move == nil {
 			choice = "new"
 		}
-		rows[0] = zp.Text("A session on " + where).Bold().Size(t.FontSize + 2)
+		open := zp.PrimaryButton(t, "rexc.open", "Open")
+		if d.move != nil {
+			open = disable(zp.PrimaryButton(t, "rexc.open", "Move"), choice == "")
+			if len(items) == 0 {
+				items = append(items, zp.Text("No other sessions on this server.").Fg(t.TextDim).Padding(6, 10))
+			}
+		}
+		rows[0] = zp.Text(title).Bold().Size(t.FontSize + 2)
 		rows = append(rows, zp.Scroll(zp.ListView(t, "rexc.pick", choice, items...)).MaxH(zp.Px(320)),
-			buttons(cancel, zp.PrimaryButton(t, "rexc.open", "Open")))
+			buttons(cancel, open))
 	}
 	return zp.Modal(t, "rexc", pj.rexConnect != nil, zp.Col(rows...).Gap(12).W(zp.Px(460)))
 }
