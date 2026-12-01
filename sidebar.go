@@ -230,7 +230,7 @@ func (pj *jumper) tabsEvent(ev zp.Event) bool {
 	if s := pj.sidebarState(); s.Event(ev) {
 		open, width := s.Open, s.Width
 		pj.change(func(st *Settings) { st.SidebarWidth = width })
-		if !open && pj.sidebarShown() {
+		if open != pj.sidebarShown() { // the edge dragged shut, or the toggle
 			pj.toggleSidebar() // saves
 		}
 		if d, ok := ev.(zp.Drag); !ok || d.Phase == zp.DragEnd {

@@ -58,9 +58,13 @@ func (pj *jumper) toolbar(t *zp.Theme) *zp.El {
 		Transition(t.Transition).Hover(func(s *zp.Style) { s.Background, s.Foreground = t.Hover, t.Text }).
 		Tooltip("Reset zoom (" + keysOf(cmdZoomReset) + ")")
 
-	sidebar := button("sidebar", iconSidebar, "Thumbnail sidebar", cmdToggleSidebar)
-	if pj.sidebarShown() {
-		sidebar.Bg(t.Pressed).Fg(t.Text) // checked
+	// The Shell has the toggle in the sidebar layout (full height).
+	var sidebar *zp.El
+	if pj.settings.WindowLayout != "sidebar" {
+		sidebar = button("sidebar", iconSidebar, "Thumbnail sidebar", cmdToggleSidebar)
+		if pj.sidebarShown() {
+			sidebar.Bg(t.Pressed).Fg(t.Text) // checked
+		}
 	}
 	return zp.Row(
 		zp.SplitButton(t, "new", zp.Icon(iconNew, 16), pj.profileMenu, zp.Menu(pj.theme, profiles...)).
@@ -78,7 +82,12 @@ func (pj *jumper) toolbar(t *zp.Theme) *zp.El {
 		button("zoom-out", iconZoomOut, "Zoom out", cmdZoomOut),
 		size,
 		button("zoom-in", iconZoomIn, "Zoom in", cmdZoomIn),
-		sep(),
+		func() *zp.El {
+			if sidebar == nil {
+				return nil
+			}
+			return sep()
+		}(),
 		sidebar,
 		zp.Spacer(),
 		pj.inboxButton(t),

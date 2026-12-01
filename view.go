@@ -82,7 +82,10 @@ func (pj *jumper) view() *zp.El {
 	}
 	main := zp.Shell(ft, pj.nav(true), zp.ShellOpts{
 		Layout: layout, State: pj.sidebarState(), TabsWhenClosed: true,
-		Title: pj.titleText(), Toolbar: pj.toolbar(ft), NoToggle: true, // the toolbar's
+		Title: pj.titleText(), Toolbar: pj.toolbar(ft),
+		// Full height, the Shell's toggle (at the sidebar's top, or the
+		// tabs' start); otherwise the toolbar has it.
+		NoToggle: layout != zp.ShellFullHeight, ToggleTooltip: "Thumbnail sidebar (" + keysOf(cmdToggleSidebar) + ")",
 		Sidebar:      zp.SidebarOpts{Header: pj.spaceHeader(), Footer: newTab, Gap: pj.cardGap(), Padding: sidebarPad},
 		TabsLeading:  pj.spaceHeader().Shrink(0),
 		TabsTrailing: pj.stripEnd(),
