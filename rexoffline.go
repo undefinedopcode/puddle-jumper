@@ -196,8 +196,12 @@ func (s *rexSession) offlineNote(t *tab) *zp.El {
 	if s.lastErr != nil && !s.connecting && !s.signedOut {
 		detail = strings.TrimSpace(detail + " " + firstLine(s.lastErr.Error()))
 	}
+	title := zp.Text(text).Bold()
+	if s.connecting || !s.retryAt.IsZero() { // working on it
+		title = zp.Row(zp.Spinner(th, 16, ""), title).Gap(10).Align(zp.Center)
+	}
 	box := zp.Col(
-		zp.Text(text).Bold(),
+		title,
 		zp.Text(detail).Size(th.FontSize-1).Fg(th.TextDim).Wrap(),
 		zp.Row(zp.Spacer(),
 			zp.Button(th, t.id+".rexoff.close", "Close Tabs"),

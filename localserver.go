@@ -469,7 +469,11 @@ func (pj *jumper) localSection() *zp.El {
 	default:
 		status = "No server is running"
 	}
-	head := zp.Col(zp.Text(status), zp.Text(l.socket).Size(t.FontSize-1).Fg(t.TextDim).Mono().Ellipsis().MinW(zp.Px(0))).Gap(2).Grow(1).MinW(zp.Px(0))
+	line := zp.Text(status)
+	if l.starting || l.stopping || !l.checked {
+		line = zp.Row(zp.Spinner(t, 14, ""), line).Gap(8).Align(zp.Center)
+	}
+	head := zp.Col(line, zp.Text(l.socket).Size(t.FontSize-1).Fg(t.TextDim).Mono().Ellipsis().MinW(zp.Px(0))).Gap(2).Grow(1).MinW(zp.Px(0))
 	busy := l.starting || l.stopping
 	rows := []*zp.El{
 		zp.Row(head,

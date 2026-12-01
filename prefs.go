@@ -222,7 +222,7 @@ func (pj *jumper) prefsSettings() []zp.Setting {
 			Value: s.QuietFocus, Default: d.QuietFocus},
 		{ID: "set.effects", Page: "appearance", Section: "Effects", Label: "Effects", Keywords: []string{"animation", "glow", "motion"},
 			Description: "A glow round a pane as focus moves to it, a bell's in a pane in the background, and a pulse round a program waiting on you.",
-			Value:       s.Effects, Default: d.Effects, Options: effectLevels, Width: 170},
+			Value:       s.Effects, Default: d.Effects, Options: effectLevels, Segmented: true},
 		{ID: "set.diminactive", Page: "appearance", Section: "Effects", Label: "Dim inactive panes",
 			Description: "The panes without the keyboard, a little darker.", Value: s.DimInactive, Default: d.DimInactive},
 		{ID: "set.desatinactive", Page: "appearance", Section: "Effects", Label: "Desaturate inactive panes",
@@ -244,13 +244,13 @@ func (pj *jumper) prefsSettings() []zp.Setting {
 
 		// Terminal
 		{ID: "set.shape", Page: "terminal", Section: "Cursor", Label: "Shape", Description: "Programs may ask for another.",
-			Value: s.CursorShape, Default: d.CursorShape, Width: 170, Options: []zp.Option{
+			Value: s.CursorShape, Default: d.CursorShape, Segmented: true, Options: []zp.Option{
 				{Value: "block", Label: "Block"}, {Value: "underline", Label: "Underline"}, {Value: "bar", Label: "I-beam"}}},
 		{ID: "set.blink", Page: "terminal", Section: "Cursor", Label: "Blinking", Value: s.CursorBlink, Default: d.CursorBlink,
 			Options: []zp.Option{{Value: "program", Label: "As the program asks"}, {Value: "on", Label: "Always"}, {Value: "off", Label: "Never"}}},
 		{ID: "set.scrollback", Page: "terminal", Section: "Scrollback", Label: "Lines kept", Description: "For each terminal (for new terminals).",
 			Value: float64(s.Scrollback), Default: float64(d.Scrollback), Min: 1000, Max: 1000000, Step: 1000, Suffix: "lines", Width: 170},
-		{ID: "set.scrollbar", Page: "terminal", Section: "Scrollback", Label: "Scrollbar", Value: s.ScrollbarAt, Default: d.ScrollbarAt, Width: 170,
+		{ID: "set.scrollbar", Page: "terminal", Section: "Scrollback", Label: "Scrollbar", Value: s.ScrollbarAt, Default: d.ScrollbarAt, Segmented: true,
 			Options: []zp.Option{{Value: "none", Label: "Hidden"}, {Value: "left", Label: "Left"}, {Value: "right", Label: "Right"}}},
 		{ID: "set.confirm", Page: "terminal", Section: "Pasting", Label: "Confirm pastes of several lines",
 			Description: "A shell may run each line as a command.", Value: s.ConfirmPaste, Default: d.ConfirmPaste},
@@ -259,8 +259,8 @@ func (pj *jumper) prefsSettings() []zp.Setting {
 
 		// Tabs & Window
 		{ID: "set.tablayout", Page: "window", Section: "Tabs", Label: "Layout", Keywords: []string{"sidebar", "strip", "thumbnails"},
-			Value: s.TabLayout, Default: d.TabLayout, Width: 170,
-			Options: []zp.Option{{Value: "standard", Label: "Along the top"}, {Value: "thumbnails", Label: "Thumbnail sidebar"}}},
+			Value: s.TabLayout, Default: d.TabLayout, Segmented: true,
+			Options: []zp.Option{{Value: "standard", Label: "Along the top"}, {Value: "thumbnails", Label: "Sidebar"}}},
 		{ID: "set.compact", Page: "window", Section: "Tabs", Label: "Compact cards", Description: "A small thumbnail, the details beside it.",
 			Value: s.Compact, Default: d.Compact},
 		{ID: "set.groupby", Page: "window", Section: "Tabs", Label: "Group cards by", Description: "Headers show when there's more than one group.",

@@ -163,7 +163,7 @@ func (pj *jumper) rexConnectView() *zp.El {
 			note("http://host:port (https:// for TLS), or unix: for this computer's server."),
 			buttons(cancel, disable(zp.PrimaryButton(t, "rexc.connect", "Connect"), strings.TrimSpace(d.addr) == "")))
 	case "connecting":
-		rows = append(rows, zp.Text("Connecting to "+where+"…"), buttons(cancel))
+		rows = append(rows, zp.Spinner(t, 16, "Connecting to "+where+"…"), buttons(cancel))
 	case "failed":
 		rows = append(rows, zp.Text("Could not connect to "+where+".").Bold(), note(d.err),
 			buttons(zp.Button(t, "rexc.back", "Back"), zp.PrimaryButton(t, "rexc.retry", "Try Again")))
