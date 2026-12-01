@@ -53,10 +53,11 @@ type Settings struct {
 	// WindowLayout: "toolbar" (the toolbar spans the window's top, the
 	// sidebar below it) or "sidebar" (the sidebar runs the window's
 	// height, the toolbar beside it).
-	WindowLayout  string `json:"windowLayout"`
-	DimInactive   bool   `json:"dimInactivePanes"`        // the panes without the keyboard, a little darker
-	DesatInactive bool   `json:"desaturateInactivePanes"` // and greyer (a layer each: off by default)
-	CrossfadeTabs bool   `json:"crossfadeTabs"`
+	WindowLayout  string   `json:"windowLayout"`
+	DimInactive   bool     `json:"dimInactivePanes"`        // the panes without the keyboard, a little darker
+	DesatInactive bool     `json:"desaturateInactivePanes"` // and greyer (a layer each: off by default)
+	CrossfadeTabs bool     `json:"crossfadeTabs"`
+	SeenTips      []string `json:"seenTips,omitempty"` // the tips put away (helpkeys.go)
 
 	Reopen bool `json:"reopen"` // the last session's workspaces and tabs, at startup
 	// Programs that said how (OSC 7577) start again when they're reopened.

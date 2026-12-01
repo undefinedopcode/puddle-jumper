@@ -276,6 +276,7 @@ func (pj *jumper) openTabFilter() {
 	pj.tabFilter.ID = "tabfilter"
 	pj.tabFilter.Open = true
 	pj.focusTo = pj.tabFilter.ID
+	pj.seeTip(tipFilter)
 }
 
 // tabFilterEvent is the sidebar's filter: opened, typed in, cleared;
@@ -296,6 +297,9 @@ func (pj *jumper) tabFilterEvent(ev zp.Event) bool {
 	}
 	if c, ok := ev.(zp.Click); ok && c.ID == f.ID+".clear" {
 		pj.refocus()
+	}
+	if c, ok := ev.(zp.Click); ok && c.ID == f.ID+".open" {
+		pj.seeTip(tipFilter) // found it
 	}
 	return true
 }

@@ -60,7 +60,7 @@ func (pj *jumper) view() *zp.El {
 	// field), New Tab at the end.
 	pj.tabFilter.ID = "tabfilter"
 	newTab := zp.Row(
-		zp.FilterField(ct, &pj.tabFilter, "Filter tabs ("+keysOf(cmdFilterTabs)+")"),
+		pj.filterTip(zp.FilterField(ct, &pj.tabFilter, "Filter tabs ("+keysOf(cmdFilterTabs)+")")),
 		zp.Spacer(),
 		zp.IconButton(ct, "sidebar.new", iconNew).Shrink(0).Tooltip("New tab ("+keysOf(cmdNewTab)+")"),
 	).Gap(6).Align(zp.Center)
@@ -97,7 +97,7 @@ func (pj *jumper) view() *zp.El {
 		// Toasts over the panes, below the bars; the palette over it all.
 		Toaster: pj.toaster(), Palette: pj.paletteView(),
 	}, zp.Col(panes, pj.statusBar(ct)).Grow(1)).Bg(ct.Window).Fg(ct.Text)
-	layers := []*zp.El{main, pj.prefsView(), pj.schemeEditor(), pj.spaceDialog(), pj.closeSpaceBox(), pj.renameDialog(), pj.quitBox(), pj.tmuxCloseBox(), pj.rexCloseBox(), pj.rexConnectView()}
+	layers := []*zp.El{main, pj.prefsView(), pj.schemeEditor(), pj.spaceDialog(), pj.closeSpaceBox(), pj.renameDialog(), pj.quitBox(), pj.tmuxCloseBox(), pj.rexCloseBox(), pj.rexConnectView(), pj.keysView()}
 	layers = append(layers, pj.rexSessionBoxes()...)
 	layers = append(layers, pj.tmuxDialog(), pj.pasteBox(), pj.promptView())
 	layers = append(layers, pj.startAskView(), pj.stopAskView())
