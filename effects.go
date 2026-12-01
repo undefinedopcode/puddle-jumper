@@ -36,9 +36,22 @@ func glowTrigger(p *pane) string {
 	return strconv.Itoa(p.glowN)
 }
 
-// focusGlow is about 300 ms of the accent round the pane.
+// glowRoom is the space round a pane the focus glow reaches into.
+const glowRoom = 12
+
+// paneEdge is the space round the panes, the same on every side: the
+// pane gap, or room for the glow (while effects are on).
+func (pj *jumper) paneEdge() float32 {
+	if pj.settings.Effects == "off" {
+		return pj.settings.PaneGap
+	}
+	return max(pj.settings.PaneGap, glowRoom)
+}
+
+// focusGlow is about 300 ms of the accent round the pane, within
+// glowRoom.
 func focusGlow(t *zp.Theme) zp.Glow {
-	return zp.Glow{Color: t.Accent.WithAlpha(0.85), Spread: 3, Blur: 16,
+	return zp.Glow{Color: t.Accent.WithAlpha(0.85), Spread: 2, Blur: 12,
 		Rise: 50 * time.Millisecond, Hold: 30 * time.Millisecond, Decay: 220 * time.Millisecond}
 }
 
