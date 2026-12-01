@@ -199,7 +199,7 @@ func (pj *jumper) prefsSettings() []zp.Setting {
 			Description: "Where the toolbar and the sidebar go. With the sidebar hidden, the tabs run along the top either way.",
 			Value:       s.WindowLayout, Default: d.WindowLayout, Options: layoutChoices},
 		{ID: "set.colours", Page: "appearance", Section: "Window", Label: "Colours",
-			Description: "For dialogs, menus and the bars: the desktop's colour scheme, or the style's own (macOS's, Windows', GNOME's or Breeze's). The sidebar and panes take the terminal scheme's.",
+			Description: "For dialogs, menus and the bars: the desktop's colour scheme, or the style's own (macOS's, Windows', GNOME's or Breeze's) in the desktop's accent. The sidebar and panes take the terminal scheme's.",
 			Value:       s.Colours, Default: d.Colours, Options: colourChoices},
 		{ID: "set.look", Page: "appearance", Section: "Window", Label: "Style", Keywords: []string{"look", "shape", "macos", "windows", "gnome", "breeze", "buttons"},
 			Description: "The shapes of the buttons, fields and switches, and the window's buttons. The colours stay as set above, unless they're the style's.",

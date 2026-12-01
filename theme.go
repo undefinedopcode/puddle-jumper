@@ -13,7 +13,7 @@ import (
 // The window's theme: the desktop's colours and fonts (zeropoint's
 // desktop.Appearance: Plasma's colour scheme, GNOME's Adwaita), the
 // style's own (macOS's, Windows', libadwaita's or Breeze's, light or
-// dark), or PuddleJumper's own dark, as Settings › Appearance › Colours
+// dark, in the desktop's accent), or PuddleJumper's own dark, as Settings › Appearance › Colours
 // says, with
 // the interface font set there if any. It's the base the dialogs, menus,
 // toolbar and status bar are drawn in; the sidebar, cards and panes take
@@ -76,11 +76,17 @@ func baseTheme(s *Settings, desk desktop.Appearance, ok bool) zp.Theme {
 	look := lookOf(s, desk, ok)
 	base := zp.DarkTheme
 	own := s.Colours == "own"
+	style := false
 	switch s.Colours {
 	case "style":
-		base, own = look.Theme(deskDark(desk, ok)), true
+		base, own, style = look.Theme(deskDark(desk, ok)), true, true
 	case "style-dark", "style-light":
-		base, own = look.Theme(s.Colours == "style-dark"), true
+		base, own, style = look.Theme(s.Colours == "style-dark"), true, true
+	}
+	if style && ok {
+		// The style's colours in the desktop's accent (its own, else its
+		// scheme's; the style's if it has neither).
+		base.Accent = desk.Theme(&base).Accent
 	}
 	t := base
 	if ok {

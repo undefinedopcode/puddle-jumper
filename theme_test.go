@@ -123,7 +123,7 @@ func TestStyleColours(t *testing.T) {
 	light := breezeLight
 	light.Scheme = desktop.Light
 	th := baseTheme(s, light, true)
-	if want := zp.LookWindows.Theme(false); th.Window != want.Window || th.Accent != want.Accent || th.Look != zp.LookWindows {
+	if want := zp.LookWindows.Theme(false); th.Window != want.Window || th.Accent != light.Theme(&zp.DarkTheme).Accent || th.Look != zp.LookWindows {
 		t.Fatalf("light desktop: window %s accent %s", th.Window.Hex(), th.Accent.Hex())
 	}
 	if light.Font.Family != "" && th.Font != light.Font.Family {
@@ -148,5 +148,26 @@ func TestStyleColours(t *testing.T) {
 	s.fix()
 	if s.Colours != "desktop" {
 		t.Fatalf("unknown colours kept: %q", s.Colours)
+	}
+}
+
+// The style's colours take the desktop's accent: one set apart, else
+// its scheme's; with neither, the style's own.
+func TestStyleAccent(t *testing.T) {
+	s := defaultSettings()
+	s.Look, s.Colours = "mac", "style-dark"
+	desk := breezeLight
+	desk.Accent = zp.Hex("#e0a030")
+	if th := baseTheme(s, desk, true); th.Accent.Hex() != "#e0a030" || th.Window != zp.LookMac.Theme(true).Window {
+		t.Fatalf("accent set apart: %s", th.Accent.Hex())
+	}
+	if th := baseTheme(s, breezeLight, true); th.Accent != breezeLight.Theme(&zp.DarkTheme).Accent {
+		t.Fatalf("scheme's accent: %s", th.Accent.Hex())
+	}
+	if th := baseTheme(s, desktop.Appearance{Font: breezeLight.Font}, true); th.Accent != zp.LookMac.Theme(true).Accent {
+		t.Fatalf("no desktop accent: %s", th.Accent.Hex())
+	}
+	if th := baseTheme(s, desktop.Appearance{}, false); th.Accent != zp.LookMac.Theme(true).Accent {
+		t.Fatalf("unread: %s", th.Accent.Hex())
 	}
 }
