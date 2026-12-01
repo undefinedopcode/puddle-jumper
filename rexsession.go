@@ -76,6 +76,11 @@ type rexSession struct {
 	principal   map[string]any // who the connection's signed in as (server.whoami)
 	signedOut   bool           // signed out: waiting for Sign In
 	needsSignIn bool           // refused: retrying won't help until Sign In
+
+	// Owners and clipboard writes (rexowners.go).
+	clientID string            // this client's, as the server knows it
+	owners   map[string]string // the blocks' owners, by block
+	taking   map[string]bool   // blocks being taken over
 }
 
 type rexWindow struct {
@@ -248,6 +253,18 @@ func (s *rexSession) events(c *rex.Conn, id string) {
 			switch ev["type"] {
 			case "session_view_changed", "block_closed":
 				s.pj.post(s.fetchView)
+			case "block_owner_changed":
+				p, _ := ev["payload"].(map[string]any)
+				block, _ := p["block_id"].(string)
+				owner, _ := p["owner"].(string)
+				s.pj.post(func() { s.setOwner(block, owner) })
+			case "block_event":
+				p, _ := ev["payload"].(map[string]any)
+				block, _ := p["block_id"].(string)
+				if p["name"] == "clipboard_written" {
+					cw, _ := p["payload"].(map[string]any)
+					s.pj.post(func() { s.clipboardWritten(block, cw) })
+				}
 			case "session_destroyed":
 				s.pj.post(func() { s.end("") })
 			}
@@ -348,6 +365,7 @@ func (s *rexSession) applyView(v map[string]any) {
 		}
 		t := rw.tab
 		focus := t.focus
+		s.ownersFrom(w)
 		s.layers(rw, w, blocks, splits)
 		// The server's focus, unless this client's asked for its own since.
 		if fb, _ := w["focused_block_id"].(string); fb != "" && s.panes[fb] != nil && s.focusing == 0 {
@@ -652,11 +670,20 @@ func (s *rexSession) paneFor(block string) *pane {
 		return p
 	}
 	st := rex.OpenStream(s.conn, s.id, block)
+	p := &pane{}
+	st.OnMarker = func(m rex.Object) {
+		// The block's size, which another client may have set.
+		if m["type"] == "resize" {
+			cols, _ := m["cols"].(float64)
+			rows, _ := m["rows"].(float64)
+			s.pj.post(func() { p.rexScreen = [2]int{int(cols), int(rows)} })
+		}
+	}
 	term, err := ghostty.Start(ghostty.Options{Source: rexSource{st}, NoReplies: true, Scrollback: s.pj.settings.Scrollback})
 	if err != nil {
 		log.Printf("puddle-jumper: Rex block %s: %v", block, err)
 	}
-	p := &pane{id: s.pj.id("pane"), profile: s.profile, term: term, rexBlock: block, inRex: true,
+	*p = pane{id: s.pj.id("pane"), profile: s.profile, term: term, rexBlock: block, inRex: true,
 		scrollback: s.pj.settings.Scrollback}
 	s.panes[block] = p
 	s.streams[block] = st

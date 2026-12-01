@@ -23,6 +23,7 @@ type pane struct {
 	inTmux    bool       // a tmux pane
 	rexBlock  string     // its Rex block, in a Rex tab
 	inRex     bool       // a Rex pane
+	rexScreen [2]int     // its block's size, as the server last said
 	rexSplit  string     // a Rex split's split_id
 	rexLayer  string     // a floating Rex layer's ID, for its panes
 	layers    bool       // a Rex window's layers, not a split: drawn by the window

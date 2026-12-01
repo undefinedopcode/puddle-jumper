@@ -53,6 +53,7 @@ type jumper struct {
 	rexDragging  *rexDrag               // a floating Rex pane being moved or sized
 	rexTrust     *rex.Trust             // certificates trusted by hash, loaded when first wanted
 	rexSignIns   rexSignIns             // sign-ins to Rex servers, for the run (rexsignin.go)
+	copyTo       func(text string)      // the clipboard, in tests
 	keychain     keychain               // keeps OIDC refresh tokens (nil: the desktop's)
 	browser      func(url string) error // shows a sign-in page (nil: xdg-open)
 	tmuxList     []string               // this computer's tmux sessions, for the menu
@@ -618,6 +619,9 @@ func (pj *jumper) handle(ev zp.Event) {
 			if t.remote != nil && t.focus != p {
 				t.remote.selectPane(p)
 			}
+			if s := rexOf(t); s != nil {
+				s.takeBlock(p.rexBlock) // moving to it takes it over
+			}
 			t.focus = p
 		}
 	case zp.Sized:
@@ -692,8 +696,11 @@ func (pj *jumper) handle(ev zp.Event) {
 			}
 		}
 	case zp.TerminalTyped:
-		if _, _, p := pj.paneOf(e.ID); p != nil {
+		if _, t, p := pj.paneOf(e.ID); p != nil {
 			p.markSeen()
+			if s := rexOf(t); s != nil {
+				s.takeBlock(p.rexBlock) // another client's: this one takes it
+			}
 		}
 	case zp.TerminalBell:
 		if _, t, _ := pj.paneOf(e.ID); t != nil && t != pj.current() {

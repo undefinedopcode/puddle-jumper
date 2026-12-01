@@ -214,10 +214,19 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 	button := func(what string, icon *zp.IconImage, tip string) *zp.El {
 		return zp.IconButton(t, p.id+"."+what, icon).Size(12).Tooltip(tip)
 	}
+	// A Rex block another client sizes: it shows that size.
+	rs := rexOf(tb)
+	follow := rs != nil && rs.following(p.rexBlock)
+	note := zp.Row()
+	if follow {
+		note = zp.Text(rs.followNote(p)).Size(12).Fg(t.Accent).Ellipsis().Shrink(1).MinW(zp.Px(0)).
+			Tooltip("Another client sizes this terminal. Type in it to take it over.")
+	}
 	strip := zp.Row(
 		zp.Icon(protocolIcon(p), 14).Fg(titleFg).Shrink(0),
 		zp.Text(title).Size(12).Fg(titleFg).Ellipsis().Shrink(1).MinW(zp.Px(0)),
 		zp.Text(shortDir(dirOf(p))).Size(12).Fg(t.TextDim).Ellipsis().Shrink(2).MinW(zp.Px(0)),
+		note,
 		zp.Row().Grow(1),
 		zp.Row(
 			button("split-right", zp.IconColumns, "Split right (Ctrl+Shift+E)"),
@@ -240,6 +249,12 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 		}
 	}
 	term := pj.terminal(p)
+	if follow {
+		term.ReportTyping(true) // typing takes it over
+		if p.rexScreen[0] > 0 && p.rexScreen[1] > 0 {
+			term.Grid(p.rexScreen[0], p.rexScreen[1])
+		}
+	}
 	if x := p.tmuxExtra; x != [2]float32{} {
 		// Stretched to its neighbours: the room is margin, the cells
 		// tmux's.
