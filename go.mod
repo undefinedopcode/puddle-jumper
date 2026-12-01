@@ -4,8 +4,9 @@ go 1.27.4
 
 require (
 	github.com/coder/websocket v1.8.15
+	github.com/godbus/dbus/v5 v5.2.2
 	github.com/undefinedopcode/atlantis v0.0.0-20261201011939-1fc150f5ed14
-	github.com/undefinedopcode/zeropoint v0.0.0-20261201005538-17090b8621e4
+	github.com/undefinedopcode/zeropoint v0.0.0-20261201014519-1d39ae7fd445
 	golang.org/x/crypto v0.54.0
 	golang.org/x/sys v0.50.0
 )
@@ -13,7 +14,6 @@ require (
 require (
 	github.com/creack/pty v1.1.24 // indirect
 	github.com/go-text/typesetting v0.3.5 // indirect
-	github.com/godbus/dbus/v5 v5.2.2 // indirect
 	github.com/tailscale/go-winio v0.0.0-20231025203758-c4f33415bf55 // indirect
 	go.mitchellh.com/libghostty v0.0.0-20261123035439-5bbe1d0d0990 // indirect
 	golang.org/x/image v0.48.0 // indirect

@@ -79,7 +79,10 @@ func (pj *jumper) view() *zp.El {
 		body.Grow(1).MinH(zp.Px(0)),
 		pj.statusBar(ct),
 	).Grow(1).Bg(ct.Window).Fg(ct.Text)
-	root := zp.Stack(main, pj.prefsView(), pj.schemeEditor(), pj.spaceDialog(), pj.closeSpaceBox(), pj.renameDialog(), pj.paletteView(), pj.quitBox(), pj.tmuxCloseBox(), pj.rexCloseBox(), pj.rexConnectView(), pj.rexSessionBoxes(), pj.tmuxDialog(), pj.pasteBox()).Grow(1)
+	layers := []*zp.El{main, pj.prefsView(), pj.schemeEditor(), pj.spaceDialog(), pj.closeSpaceBox(), pj.renameDialog(), pj.paletteView(), pj.quitBox(), pj.tmuxCloseBox(), pj.rexCloseBox(), pj.rexConnectView()}
+	layers = append(layers, pj.rexSessionBoxes()...)
+	layers = append(layers, pj.tmuxDialog(), pj.pasteBox())
+	root := zp.Stack(layers...).Grow(1)
 	ft := t // the frame's: the toolbar sits in it
 	if pj.settings.FrameColours {
 		root.FrameTheme(ct)

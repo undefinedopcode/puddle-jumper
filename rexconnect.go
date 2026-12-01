@@ -400,7 +400,9 @@ type rexRename struct {
 	text string
 }
 
-func (pj *jumper) rexSessionBoxes() *zp.El {
+// rexSessionBoxes are the session's dialogs, each a layer of its own over
+// the app (a Stack of them, both closed, would take every click).
+func (pj *jumper) rexSessionBoxes() []*zp.El {
 	t := pj.theme
 	r := pj.rexRenaming
 	if r == nil {
@@ -419,7 +421,7 @@ func (pj *jumper) rexSessionBoxes() *zp.El {
 	if s := pj.rexEnding; s != nil {
 		m.Text = fmt.Sprintf("End Rex session %s? Its programs are stopped on %s.", s.label, s.where())
 	}
-	return zp.Stack(rename, zp.MessageBox(t, "rexend.box", pj.rexEnding != nil, m))
+	return []*zp.El{rename, zp.MessageBox(t, "rexend.box", pj.rexEnding != nil, m)}
 }
 
 func (pj *jumper) rexSessionEvent(ev zp.Event) bool {
