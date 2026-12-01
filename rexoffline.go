@@ -276,9 +276,9 @@ func (pj *jumper) rexSaved(w *workspace) []sessionRex {
 
 // restoreRex attaches to a saved session again, its windows waiting as
 // tabs under their saved names until the server's view comes.
-func (pj *jumper) restoreRex(w *workspace, sr sessionRex) {
+func (pj *jumper) restoreRex(w *workspace, sr sessionRex) *rexSession {
 	if sr.Session == "" {
-		return
+		return nil
 	}
 	addr := sr.Server
 	if addr == "unix:" || addr == "unix://" {
@@ -287,7 +287,7 @@ func (pj *jumper) restoreRex(w *workspace, sr sessionRex) {
 	ep, err := rex.ParseAddress(addr)
 	if err != nil {
 		log.Printf("puddle-jumper: Rex %s: %v", sr.Server, err)
-		return
+		return nil
 	}
 	s := pj.newRexSession(w, addr, sr.Session, ep)
 	s.label, s.restored = sr.Label, true
@@ -307,6 +307,7 @@ func (pj *jumper) restoreRex(w *workspace, sr sessionRex) {
 	}
 	s.connecting = true
 	go s.connect(ep)
+	return s
 }
 
 // ------------------------------------------------------------ blanks --

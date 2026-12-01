@@ -22,6 +22,9 @@ type workspace struct {
 	tabs   []*tab
 	active int  // the tab shown
 	unseen bool // output in it since it was last shown
+	// hold: the shown tab kept while its restored sessions reattach
+	// (shown.go).
+	hold *shownHold
 }
 
 // workspaceColours are offered for a workspace's dot (PuddleJumper's

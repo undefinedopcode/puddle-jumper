@@ -8,51 +8,78 @@ import (
 	zp "github.com/undefinedopcode/zeropoint"
 )
 
-// Reported: with a tmux tab shown when the session was saved, the Rex
-// sessions in it didn't come back at startup. Saved with tmux shown,
-// restored: the Rex session attaches again, and the tmux tab is shown.
-func TestRestoreRexWithTmuxShown(t *testing.T) {
+// Restored with the tab shown when saved: a local tab, a Rex window or a
+// tmux window. The sessions reattaching don't take the shown tab for their
+// current window (tmux's is changed after the save, to tell them apart);
+// and the Rex session comes back with tmux shown (the reported bug).
+func TestRestoreShownTab(t *testing.T) {
 	home(t)
-	tmuxServer(t)
+	tm := tmuxServer(t)
 	srv := newRexServer(t)
-	pj := testJumper(t)
-	pj.theme = &zp.DarkTheme
-	pj.posts = make(chan func(), 256)
-	pj.newSpace("A", "", "")
-	w := pj.space()
-	if err := pj.newTab(""); err != nil {
-		t.Fatal(err)
-	}
-	if err := pj.attachRex(srv.sock, ""); err != nil {
-		t.Fatal(err)
-	}
-	pump(t, pj, "the Rex window", func() bool { return len(pj.rex) == 1 && pj.rex[0].attached && len(w.tabs) == 2 })
-	if err := pj.attachTmuxIn(w, "", "t"); err != nil {
-		t.Fatal(err)
-	}
-	pump(t, pj, "the tmux windows", func() bool { return len(w.tabs) == 4 })
-	var tmuxTab *tab
-	for _, tb := range w.tabs {
-		if tb.tmux != nil {
-			tmuxTab = tb
-			break
-		}
-	}
-	pj.goToTab(tmuxTab.id)
-	if pj.current().tmux == nil {
-		t.Fatal("tmux not shown")
-	}
+	for _, shown := range []string{"local", "rex", "tmux"} {
+		t.Run(shown, func(t *testing.T) {
+			pj := testJumper(t)
+			pj.theme = &zp.DarkTheme
+			pj.posts = make(chan func(), 256)
+			pj.newSpace("A", "", "")
+			w := pj.space()
+			if err := pj.newTab(""); err != nil {
+				t.Fatal(err)
+			}
+			if err := pj.attachRex(srv.sock, ""); err != nil {
+				t.Fatal(err)
+			}
+			pump(t, pj, "the Rex window", func() bool { return len(pj.rex) == 1 && pj.rex[0].attached && len(w.tabs) == 2 })
+			if err := pj.attachTmuxIn(w, "", "t"); err != nil {
+				t.Fatal(err)
+			}
+			pump(t, pj, "the tmux windows", func() bool { return len(w.tabs) == 4 && !pj.tmux[0].attaching })
+			var want *tab
+			for _, tb := range w.tabs {
+				switch {
+				case shown == "local" && tb.remote == nil,
+					shown == "rex" && tb.rexWindow != "",
+					shown == "tmux" && tb.tmux != nil && tb.name == "two":
+					want = tb
+				}
+			}
+			pj.goToTab(want.id)
+			pump(t, pj, "tmux following", func() bool {
+				return shown != "tmux" || tm("display-message", "-p", "-t", "t", "#{window_name}") == "two"
+			})
+			pj.saveSession()
+			pj.shutdown()
+			if shown == "tmux" {
+				tm("select-window", "-t", "t:one") // tmux's current is another now
+			}
 
-	pj.saveSession()
-
-	pj2 := testJumper(t)
-	pj2.theme = &zp.DarkTheme
-	pj2.posts = make(chan func(), 256)
-	if !pj2.restoreSession() {
-		t.Fatal("nothing restored")
+			pj2 := testJumper(t)
+			pj2.theme = &zp.DarkTheme
+			pj2.posts = make(chan func(), 256)
+			if !pj2.restoreSession() {
+				t.Fatal("nothing restored")
+			}
+			pj2.switchTo(pj2.cur)
+			w2 := pj2.space()
+			pump(t, pj2, "the sessions reattached", func() bool {
+				return len(pj2.rex) == 1 && pj2.rex[0].attached && len(pj2.tmux) == 1 && !pj2.tmux[0].attaching && len(w2.tabs) == 4 && w2.hold == nil
+			})
+			got := pj2.current()
+			ok := false
+			switch shown {
+			case "local":
+				ok = got.remote == nil
+			case "rex":
+				ok = got.rexWindow == want.rexWindow
+			case "tmux":
+				ok = got.tmux != nil && got.window == want.window
+			}
+			if !ok {
+				t.Errorf("shown %q (tmux %v, Rex %q), want the %s tab", tabTitle(got), got.tmux != nil, got.rexWindow, shown)
+			}
+			pj2.shutdown()
+		})
 	}
-	pump(t, pj2, "the Rex session attached", func() bool { return len(pj2.rex) == 1 && pj2.rex[0].attached })
-	pump(t, pj2, "the tmux windows", func() bool { return len(pj2.tmux) == 1 && len(pj2.space().tabs) == 4 })
 }
 
 // The reported case: quitting with a tmux tab shown lost the Rex session

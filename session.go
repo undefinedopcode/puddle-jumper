@@ -37,6 +37,9 @@ type sessionSpace struct {
 	Tmux []sessionTmux `json:"tmux,omitempty"`
 	// Rex sessions attached in it (or waiting for their server).
 	Rex []sessionRex `json:"rex,omitempty"`
+	// Shown: the tmux or Rex window shown (CurrentTab is then the next
+	// tab of a kind saved in Tabs, for PuddleJumper).
+	Shown *sessionShown `json:"shown,omitempty"`
 }
 
 type sessionTmux struct {
@@ -115,6 +118,7 @@ func (pj *jumper) session() sessionFile {
 			}
 		}
 		ss.Rex = pj.rexSaved(w)
+		ss.Shown = shownOf(w)
 		for i, t := range w.tabs {
 			if t.remote != nil { // the session has it; the attachment is saved
 				if i < w.active {
@@ -289,10 +293,18 @@ func (pj *jumper) restoreSession() bool {
 			}
 			w.tabs = append(w.tabs, t)
 		}
+		hold := &shownHold{by: map[remoteSession]bool{}}
 		for _, sr := range ss.Rex {
-			pj.restoreRex(w, sr)
+			if s := pj.restoreRex(w, sr); s != nil {
+				hold.by[s] = true
+			}
 		}
 		w.active = max(0, min(ss.CurrentTab, len(w.tabs)-1))
+		if sh := ss.Shown; sh != nil && sh.RexWindow != "" {
+			if i := slices.IndexFunc(w.tabs, func(t *tab) bool { return t.rexWindow == sh.RexWindow }); i >= 0 {
+				w.active = i
+			}
+		}
 		pj.spaces = append(pj.spaces, w)
 		running := runningTmux()
 		for _, st := range ss.Tmux {
@@ -301,8 +313,17 @@ func (pj *jumper) restoreSession() bool {
 			if name := st.name(); st.Host == "" && running(name) {
 				if err := pj.attachTmuxIn(w, "", name); err != nil {
 					log.Printf("puddle-jumper: reattaching tmux %s: %v", name, err)
+					continue
+				}
+				s := pj.tmux[len(pj.tmux)-1]
+				hold.by[s] = true
+				if sh := ss.Shown; sh != nil && sh.TmuxSession == name {
+					hold.tmux, hold.window = name, sh.TmuxWindow
 				}
 			}
+		}
+		if len(hold.by) > 0 {
+			w.hold = hold
 		}
 	}
 	pj.cur = max(0, min(s.Current, len(pj.spaces)-1))

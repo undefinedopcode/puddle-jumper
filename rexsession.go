@@ -450,6 +450,7 @@ func (s *rexSession) applyView(v map[string]any) {
 			s.activate(rw.tab)
 		}
 	}
+	s.ws.release(s) // its first view placed: it follows the server's active window from now
 	if rw := s.windows[s.show]; rw != nil {
 		s.show = ""
 		s.pj.goToTab(rw.tab.id)
@@ -639,7 +640,7 @@ func (s *rexSession) placeTabs(order []*tab) {
 // attention if it isn't the active one (it can't raise itself).
 func (s *rexSession) activate(t *tab) {
 	w, i := s.pj.tabOf(t.id)
-	if w == nil {
+	if w == nil || s.ws.held(s) { // reattaching at startup: the tab saved as shown stays
 		return
 	}
 	if w.active == i && w == s.pj.space() {
@@ -763,6 +764,7 @@ func (s *rexSession) end(reason string) {
 		return
 	}
 	s.ended = true
+	s.ws.release(s)
 	s.retryGen++ // no more tries
 	for id, rw := range s.windows {
 		delete(s.windows, id)

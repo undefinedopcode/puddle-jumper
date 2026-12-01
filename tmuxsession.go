@@ -321,6 +321,7 @@ func (s *tmuxSession) restoreWindows() {
 			}
 			s.mu.Unlock()
 			s.attaching = false
+			s.ws.release(s)
 		})
 	})
 }
@@ -442,12 +443,14 @@ func (s *tmuxSession) addWindow(id int, layout, name string, active bool) {
 	if id == s.active {
 		s.activate(id)
 	}
+	s.pj.tmuxWindowCame(s, t)
 }
 
-// activate shows the tab of tmux's current window.
+// activate shows the tab of tmux's current window; not while it's
+// reattaching at startup (the tab saved as shown is).
 func (s *tmuxSession) activate(id int) {
 	t := s.tabOf(id)
-	if t == nil {
+	if t == nil || s.ws.held(s) {
 		return
 	}
 	for i, o := range s.ws.tabs {
@@ -732,6 +735,7 @@ func (s *tmuxSession) end(reason string) {
 		return
 	}
 	s.ended = true
+	s.ws.release(s)
 	for id := range s.windows {
 		s.removeWindow(id)
 	}
