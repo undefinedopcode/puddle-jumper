@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	zp "github.com/undefinedopcode/zeropoint"
@@ -29,8 +30,13 @@ type jumper struct {
 	override func(*Settings) // the command line's, for this run
 	prefs    prefsState
 	posts    chan func() // work for run's goroutine, from others
-	cmd      []string    // a program for every new pane, from the command line
-	warned   map[string]bool
+	// closing: the app is shutting down; the session isn't saved again
+	// (detaching ends the Rex sessions, which mustn't be saved as gone).
+	// runDone is closed when run returns.
+	closing atomic.Bool
+	runDone chan struct{}
+	cmd     []string // a program for every new pane, from the command line
+	warned  map[string]bool
 
 	paste        *pendingPaste         // a multi-line paste waiting to be confirmed
 	profileMenu  bool                  // the New Tab button's menu is open
@@ -421,7 +427,25 @@ func (pj *jumper) closeTab(t *tab) {
 	}
 }
 
+// shutdown ends the app once its window has closed: run's goroutine
+// finishes first (what it was doing, and a last save of the session),
+// then nothing's saved again, then the Rex sessions are detached and the
+// terminals closed. Detaching while run still went on let a late event
+// (a tmux client's, with its tab shown) save the session without them.
+func (pj *jumper) shutdown() {
+	if pj.runDone != nil {
+		select {
+		case <-pj.runDone:
+		case <-time.After(2 * time.Second):
+			log.Printf("puddle-jumper: still busy at shutdown")
+		}
+	}
+	pj.closing.Store(true)
+	pj.closeAll()
+}
+
 func (pj *jumper) closeAll() {
+	pj.closing.Store(true)
 	var detached []chan struct{}
 	for _, s := range slices.Clone(pj.rex) {
 		detached = append(detached, s.detach())
@@ -566,6 +590,9 @@ func (pj *jumper) reportErr(err error) {
 }
 
 func (pj *jumper) run() {
+	if pj.runDone != nil {
+		defer close(pj.runDone)
+	}
 	pj.win.SetShortcuts(shortcuts)
 	pj.watchTmuxSessions()
 	if pj.settings.StartAtLaunch {

@@ -158,7 +158,7 @@ func round3(f float32) float32 { return float32(int(f*1000+0.5)) / 1000 }
 
 // saveSession writes the session if it changed since it was last written.
 func (pj *jumper) saveSession() {
-	if len(pj.spaces) == 0 {
+	if len(pj.spaces) == 0 || pj.closing.Load() {
 		return
 	}
 	b, err := json.MarshalIndent(pj.session(), "", " ")

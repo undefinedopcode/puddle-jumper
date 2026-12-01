@@ -53,6 +53,9 @@ func home(t *testing.T) string {
 	d := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(d, "config"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(d, "data"))
+	// The session and its resume helpers are under the state directory:
+	// never the user's.
+	t.Setenv("XDG_STATE_HOME", filepath.Join(d, "state"))
 	t.Setenv("PUDDLEJUMPER_SHELL", "")
 	return d
 }
