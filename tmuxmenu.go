@@ -81,7 +81,7 @@ func (pj *jumper) tmuxDialog() *zp.El {
 	if d.remote {
 		title, ok = "Connect to Host", "Connect"
 		note = "ssh has to log in without a prompt (a key or an agent): there's no terminal to type a password into."
-		host = pj.field("Host", "", zp.TextInput(t, "tmux.edit.host", d.host).Placeholder("user@host").AutoFocus().W(zp.Px(240)))
+		host = pj.field("Host", "", zp.Combobox(t, "tmux.edit.host", d.host, pj.hostSugg.get(d.host, pj.hostSuggestions), false).Placeholder("user@host").AutoFocus().W(zp.Px(240)))
 	}
 	name := zp.TextInput(t, "tmux.edit.name", d.name).W(zp.Px(240))
 	if !d.remote {

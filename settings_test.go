@@ -57,6 +57,7 @@ func home(t *testing.T) string {
 	// never the user's.
 	t.Setenv("XDG_STATE_HOME", filepath.Join(d, "state"))
 	t.Setenv("PUDDLEJUMPER_SHELL", "")
+	t.Setenv("HOME", d) // ~/.ssh/config and the like: never the user's
 	return d
 }
 

@@ -517,7 +517,7 @@ func (pj *jumper) serversPage() *zp.El {
 	}
 	if sel.Kind == "tmux" {
 		form = append(form,
-			pj.field("Host", "ssh's: user@host, or a Host from ~/.ssh/config.", zp.TextInput(t, "set.srv.addr", sel.Address).Placeholder("user@host").W(zp.Px(240))),
+			pj.field("Host", "ssh's: user@host, or a Host from ~/.ssh/config.", zp.Combobox(t, "set.srv.addr", sel.Address, pj.hostSugg.get(sel.Address, pj.hostSuggestions), false).Placeholder("user@host").W(zp.Px(240))),
 			pj.field("Session", "Attached to, or made.", zp.TextInput(t, "set.srv.session", sel.Session).Placeholder("main").W(zp.Px(240))))
 	} else {
 		form = append(form,

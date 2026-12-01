@@ -548,7 +548,7 @@ func (pj *jumper) profilesPage() *zp.El {
 			pj.field("Program", "Empty: your login shell.", zp.TextInput(t, "set.p.shell", str(pr.Shell)).Placeholder("$SHELL").W(zp.Px(240))),
 			pj.field("Arguments", "", disable(zp.TextInput(t, "set.p.args", pj.argsText(pr)).W(zp.Px(240)), pr.Shell == nil)),
 			pj.field("Start in", "Empty: where the focused pane is.", zp.Row(
-				zp.TextInput(t, "set.p.dir", str(pr.Dir)).Placeholder("~").W(zp.Px(206)),
+				zp.Combobox(t, "set.p.dir", str(pr.Dir), pj.dirSugg.get(str(pr.Dir), dirSuggestions), false).Placeholder("~").W(zp.Px(206)),
 				zp.IconButton(t, "set.p.browse", iconImport).Tooltip("Choose a folder"),
 			).Gap(6).Align(zp.Center)),
 		),
