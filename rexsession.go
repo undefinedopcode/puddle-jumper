@@ -33,15 +33,16 @@ const rexShellFlavor = "com.superlogical.terminal.shell"
 func rexShell() rex.Object { return rex.Object{"block": rex.Object{"flavor": rexShellFlavor}} }
 
 type rexSession struct {
-	pj      *jumper
-	addr    string // the server, as given
-	host    string // where it is, for the tab cards: "" for this computer
-	id      string // its session_id
-	label   string // its name
-	ws      *workspace
-	profile string // its panes' profile
-	conn    *rex.Conn
-	trust   *rex.Trust
+	startTried bool // this computer's server started (or asked about) for it
+	pj         *jumper
+	addr       string // the server, as given
+	host       string // where it is, for the tab cards: "" for this computer
+	id         string // its session_id
+	label      string // its name
+	ws         *workspace
+	profile    string // its panes' profile
+	conn       *rex.Conn
+	trust      *rex.Trust
 
 	// The app's goroutine's.
 	windows   map[string]*rexWindow
@@ -192,6 +193,9 @@ func (s *rexSession) connect(ep client.Endpoint) {
 				return
 			}
 			s.connecting = false
+			if s.pj.offerStart(s, err) { // no server here: start one?
+				return
+			}
 			if refusedErr(err) {
 				s.needsSignIn = true
 			}

@@ -83,6 +83,7 @@ func (pj *jumper) view() *zp.El {
 	layers = append(layers, pj.rexSessionBoxes()...)
 	layers = append(layers, pj.tmuxDialog(), pj.pasteBox(), pj.promptView())
 	layers = append(layers, pj.copiesView()...)
+	layers = append(layers, pj.startAskView(), pj.stopAskView())
 	root := zp.Stack(layers...).Grow(1)
 	ft := t // the frame's: the toolbar sits in it
 	if pj.settings.FrameColours {

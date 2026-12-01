@@ -75,6 +75,9 @@ func (pj *jumper) openPrefs() {
 	if p.page == "" {
 		p.page = "appearance"
 	}
+	if p.page == "servers" {
+		pj.checkLocal()
+	}
 	if pj.file.profileIndex(p.profile) < 0 {
 		p.profile = pj.file.DefaultProfile
 	}
@@ -139,7 +142,7 @@ func (pj *jumper) prefsView() *zp.El {
 		item("terminal", "Terminal", iconSettings),
 		item("window", "Tabs & Window", iconWindow),
 		item("profiles", "Profiles", iconProfiles),
-		item("servers", "Servers", iconRex),
+		item("servers", "Servers & Rex", iconRex),
 	).W(zp.Px(180)).Shrink(0)
 	var page *zp.El
 	switch p.page {
@@ -406,13 +409,19 @@ func (pj *jumper) terminalPage() *zp.El {
 			pj.field("Confirm pastes of several lines", "A shell may run each line as a command.", zp.Switch(t, "set.confirm", "", s.ConfirmPaste)),
 			pj.field("Drop the last newline", "So a pasted command waits for Enter.", zp.Switch(t, "set.trim", "", s.TrimPaste)),
 		),
-		pj.section("Rex",
-			pj.field("Scripts file", "Lua sent to each Rex session as it's attached: key handlers and actions of your own (client.set_script).",
-				zp.Row(
-					zp.TextInput(t, "set.rexscripts", s.RexScripts).Placeholder("~/.config/puddle-jumper/rex.lua").W(zp.Px(200)),
-					zp.Button(t, "set.rexscripts.send", "Send Now").Tooltip("Send it to every Rex session now"),
-				).Gap(6).Align(zp.Center)),
-		),
+	)
+}
+
+// rexScriptsSection is Settings › Servers' client scripts.
+func (pj *jumper) rexScriptsSection() *zp.El {
+	t := pj.theme
+	s := pj.file
+	return pj.section("Rex Client Scripts",
+		pj.field("Scripts file", "Lua sent to each Rex session as it's attached: key handlers and actions of your own (client.set_script).",
+			zp.Row(
+				zp.TextInput(t, "set.rexscripts", s.RexScripts).Placeholder("~/.config/puddle-jumper/rex.lua").W(zp.Px(200)),
+				zp.Button(t, "set.rexscripts.send", "Send Now").Tooltip("Send it to every Rex session now"),
+			).Gap(6).Align(zp.Center)),
 	)
 }
 
@@ -582,6 +591,9 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 		switch e.ID {
 		case "set.page":
 			p.page = e.Value
+			if p.page == "servers" {
+				pj.checkLocal()
+			}
 		case "set.profile":
 			p.profile = e.Value
 		case "set.font":

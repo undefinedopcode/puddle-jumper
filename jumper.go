@@ -65,6 +65,8 @@ type jumper struct {
 	copies    []*fileCopy // copies to and from Rex servers (rexfilecopy.go)
 	copyGen   int
 	copyErr   *copyFailed
+	local     localServer // this computer's server (localserver.go)
+	askStart  *startAsk
 	shotSaves []shotSave // client.screenshot.save's, on their way
 	// client.notify's: when each tab (or session) last notified, and the
 	// notifications' tabs, for a click.
@@ -552,6 +554,9 @@ func (pj *jumper) reportErr(err error) {
 func (pj *jumper) run() {
 	pj.win.SetShortcuts(shortcuts)
 	pj.watchTmuxSessions()
+	if pj.settings.StartAtLaunch {
+		pj.startLocal(nil) // nothing, if one's running
+	}
 	for {
 		pj.watchPrograms()
 		pj.checkFreeze()
@@ -586,7 +591,7 @@ func (pj *jumper) dispatch(ev zp.Event) {
 		pj.rexKey(k)
 		return
 	}
-	if pj.promptEvent(ev) || pj.copyEvent(ev) || pj.menuEvent(ev) || pj.tabsEvent(ev) || pj.termMenuEvent(ev) || pj.shotEvent(ev) || pj.findEvent(ev) || pj.tmuxCloseEvent(ev) || pj.rexPaneEvent(ev) || pj.rexOfflineEvent(ev) || pj.rexCloseEvent(ev) || pj.rexConnectEvent(ev) || pj.rexSessionEvent(ev) || pj.tmuxDragEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
+	if pj.promptEvent(ev) || pj.copyEvent(ev) || pj.localEvent(ev) || pj.menuEvent(ev) || pj.tabsEvent(ev) || pj.termMenuEvent(ev) || pj.shotEvent(ev) || pj.findEvent(ev) || pj.tmuxCloseEvent(ev) || pj.rexPaneEvent(ev) || pj.rexOfflineEvent(ev) || pj.rexCloseEvent(ev) || pj.rexConnectEvent(ev) || pj.rexSessionEvent(ev) || pj.tmuxDragEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
 		return
 	}
 	pj.handle(ev)

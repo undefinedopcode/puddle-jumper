@@ -504,8 +504,11 @@ func (pj *jumper) serversPage() *zp.El {
 			disable(zp.IconButton(t, "set.srv.delete", iconMinus).Tooltip("Delete this server"), sel == nil),
 		).Gap(2),
 	).W(zp.Px(200)).Shrink(0).Gap(6)
+	page := func(saved *zp.El) *zp.El {
+		return zp.Col(pj.localSection(), pj.rexScriptsSection(), pj.section("Saved Servers", saved.Margin(4, 0, 0, 0)))
+	}
 	if sel == nil {
-		return zp.Row(list, zp.Text("No servers saved. Add one with +, and it's in the Servers menu.").Fg(t.TextDim).Grow(1)).Gap(16)
+		return page(zp.Row(list.H(zp.Px(160)), zp.Text("No servers saved. Add one with +, and it's in the Servers menu.").Fg(t.TextDim).Grow(1)).Gap(16))
 	}
 	kinds := []zp.Option{{Value: "rex", Label: "Rex / atlantis"}, {Value: "tmux", Label: "tmux over ssh"}}
 	form := []*zp.El{
@@ -523,7 +526,7 @@ func (pj *jumper) serversPage() *zp.El {
 				pj.field("Sign-in command", "Gets through an auth proxy in front of the server.", zp.TextInput(t, "set.srv.signin", sel.SignIn).W(zp.Px(240))),
 				pj.field("Certificate login", "Puts a new SSH certificate in the agent.", zp.TextInput(t, "set.srv.cert", sel.CertLogin).W(zp.Px(240)))))
 	}
-	return zp.Row(list, zp.Col(form...).Grow(1).MinW(zp.Px(0))).Gap(16)
+	return page(zp.Row(list.H(zp.Px(260)), zp.Col(form...).Grow(1).MinW(zp.Px(0))).Gap(16))
 }
 
 func (pj *jumper) serversEvent(ev zp.Event) bool {

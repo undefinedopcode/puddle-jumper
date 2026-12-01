@@ -63,6 +63,14 @@ type Settings struct {
 	Servers       []SavedServer `json:"servers,omitempty"`        // the Servers menu's
 	LastRexServer string        `json:"lastRexServer,omitempty"`  // as Connect to Rex Server last had it
 	RexScripts    string        `json:"rexScriptsFile,omitempty"` // Lua sent to each Rex session (client.set_script)
+
+	// This computer's server (localserver.go).
+	LocalServer     string `json:"localServer,omitempty"`        // "atlantis" or "rex"; "": whichever is installed
+	LocalServerPath string `json:"localServerPath,omitempty"`    // its program; "": found on PATH
+	LocalSocket     string `json:"localSocket,omitempty"`        // atlantis's --socket; "": its own
+	LocalFlags      string `json:"localServerFlags,omitempty"`   // more for server start (serve's flags)
+	StartLocal      string `json:"startLocal,omitempty"`         // connecting with none running: "" asks, "auto", "off"
+	StartAtLaunch   bool   `json:"startLocalAtLaunch,omitempty"` // started with the app
 }
 
 // SavedServer is a server in the Servers menu, as PuddleJumper's: a Rex
