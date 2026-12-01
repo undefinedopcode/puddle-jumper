@@ -127,6 +127,15 @@ func (pj *jumper) watchNotifications() {
 	pj.notesWatched = true
 	_, err := desktop.WatchNotifications(func(e desktop.NotificationEvent) {
 		pj.post(func() {
+			if tabID, ok := pj.scriptNotes[e.ID]; ok && e.ID != 0 {
+				if e.Closed {
+					delete(pj.scriptNotes, e.ID)
+				} else if e.Action == "default" {
+					pj.goToTab(tabID)
+					pj.win.RequestAttention()
+				}
+				return
+			}
 			for _, w := range pj.spaces {
 				for _, t := range w.tabs {
 					if t.notes.id != e.ID || e.ID == 0 {

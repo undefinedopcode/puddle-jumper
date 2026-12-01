@@ -18,23 +18,24 @@ type pane struct {
 	parent     *pane
 
 	// A leaf.
-	term      *ghostty.Terminal
-	tmuxPane  int        // tmux's ID for it, in a tmux tab
-	inTmux    bool       // a tmux pane
-	rexBlock  string     // its Rex block, in a Rex tab
-	inRex     bool       // a Rex pane
-	rexScreen [2]int     // its block's size, as the server last said
-	rexSplit  string     // a Rex split's split_id
-	rexLayer  string     // a floating Rex layer's ID, for its panes
-	layers    bool       // a Rex window's layers, not a split: drawn by the window
-	tmuxSize  [2]int     // its cells, as tmux last laid it out
-	tmuxGen   int        // its resizes, for redrawing once they settle
-	tmuxExtra [2]float32 // room past its cells and frame, drawn as its terminal's margin
-	profile   string     // its ID
-	startDir  string     // where it started
-	title     string
-	cwd       string
-	finding   *paneFind // its find bar, open
+	term       *ghostty.Terminal
+	tmuxPane   int        // tmux's ID for it, in a tmux tab
+	inTmux     bool       // a tmux pane
+	rexBlock   string     // its Rex block, in a Rex tab
+	inRex      bool       // a Rex pane
+	rexScreen  [2]int     // its block's size, as the server last said
+	rexSplit   string     // a Rex split's split_id
+	rexLayer   string     // a floating Rex layer's ID, for its panes
+	layers     bool       // a Rex window's layers, not a split: drawn by the window
+	tmuxSize   [2]int     // its cells, as tmux last laid it out
+	tmuxGen    int        // its resizes, for redrawing once they settle
+	tmuxExtra  [2]float32 // room past its cells and frame, drawn as its terminal's margin
+	profile    string     // its ID
+	schemeOver string     // a colour scheme over its profile's (client.colorscheme.set)
+	startDir   string     // where it started
+	title      string
+	cwd        string
+	finding    *paneFind // its find bar, open
 
 	// Program resume (resume.go): its processes' reports, by pid, and what
 	// it saves to start again, as last checked.

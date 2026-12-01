@@ -7,8 +7,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	zp "github.com/undefinedopcode/zeropoint"
+	"github.com/undefinedopcode/zeropoint/desktop"
 	"github.com/undefinedopcode/zeropoint/ghostty"
 
 	"github.com/undefinedopcode/puddle-jumper/rex"
@@ -58,24 +60,31 @@ type jumper struct {
 
 	// Rex keymaps (rexkeys.go): the session keys last went by, the strokes
 	// of a sequence so far, and the mode it's in.
-	rexKeys    *rexSession
-	rexTyped   [][]string
-	rexMode    string
-	statusMsg  string // showStatus's
-	statusGen  int
-	keychain   keychain               // keeps OIDC refresh tokens (nil: the desktop's)
-	browser    func(url string) error // shows a sign-in page (nil: xdg-open)
-	tmuxList   []string               // this computer's tmux sessions, for the menu
-	tmuxEdit   *tmuxDraft             // the New Session / Connect to Host dialog
-	dragging   *tmuxDrag              // a tmux divider being dragged
-	cell       [2]float32             // a terminal cell, as last reported
-	schemeEdit *schemeDraft           // the scheme editor, open
-	stripMenu  bool                   // the tab strip's list of every tab
-	ct         *zp.Theme              // the sidebar's and panes': the app scheme's colours (chrome)
-	quitting   []running              // asking before quitting with these running
-	wsRunning  []running              // what's running in wsClosing
-	wsEdit     *wsDraft               // the workspace dialog, while it's open
-	wsClosing  *workspace             // asking before closing this one
+	rexKeys   *rexSession
+	prompt    *rexPrompt // a Rex action's question (rexactions.go)
+	shotSaves []shotSave // client.screenshot.save's, on their way
+	// client.notify's: when each tab (or session) last notified, and the
+	// notifications' tabs, for a click.
+	scriptNotified map[string]time.Time
+	scriptNotes    map[uint32]string
+	notify         func(desktop.Notification) // notifications, in tests
+	rexTyped       [][]string
+	rexMode        string
+	statusMsg      string // showStatus's
+	statusGen      int
+	keychain       keychain               // keeps OIDC refresh tokens (nil: the desktop's)
+	browser        func(url string) error // shows a sign-in page (nil: xdg-open)
+	tmuxList       []string               // this computer's tmux sessions, for the menu
+	tmuxEdit       *tmuxDraft             // the New Session / Connect to Host dialog
+	dragging       *tmuxDrag              // a tmux divider being dragged
+	cell           [2]float32             // a terminal cell, as last reported
+	schemeEdit     *schemeDraft           // the scheme editor, open
+	stripMenu      bool                   // the tab strip's list of every tab
+	ct             *zp.Theme              // the sidebar's and panes': the app scheme's colours (chrome)
+	quitting       []running              // asking before quitting with these running
+	wsRunning      []running              // what's running in wsClosing
+	wsEdit         *wsDraft               // the workspace dialog, while it's open
+	wsClosing      *workspace             // asking before closing this one
 
 	spaces  []*workspace
 	cur     int // the workspace shown
@@ -574,7 +583,7 @@ func (pj *jumper) dispatch(ev zp.Event) {
 		pj.rexKey(k)
 		return
 	}
-	if pj.menuEvent(ev) || pj.tabsEvent(ev) || pj.termMenuEvent(ev) || pj.shotEvent(ev) || pj.findEvent(ev) || pj.tmuxCloseEvent(ev) || pj.rexPaneEvent(ev) || pj.rexOfflineEvent(ev) || pj.rexCloseEvent(ev) || pj.rexConnectEvent(ev) || pj.rexSessionEvent(ev) || pj.tmuxDragEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
+	if pj.promptEvent(ev) || pj.menuEvent(ev) || pj.tabsEvent(ev) || pj.termMenuEvent(ev) || pj.shotEvent(ev) || pj.findEvent(ev) || pj.tmuxCloseEvent(ev) || pj.rexPaneEvent(ev) || pj.rexOfflineEvent(ev) || pj.rexCloseEvent(ev) || pj.rexConnectEvent(ev) || pj.rexSessionEvent(ev) || pj.tmuxDragEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
 		return
 	}
 	pj.handle(ev)

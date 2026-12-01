@@ -153,6 +153,9 @@ func (pj *jumper) shotEvent(ev zp.Event) bool {
 	f := pj.freeze
 	switch e := ev.(type) {
 	case zp.Captured:
+		if pj.savedShot(e) {
+			return true
+		}
 		p := pj.shooting
 		if p == nil || e.ID != p.id {
 			return false

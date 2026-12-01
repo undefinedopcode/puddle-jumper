@@ -27,9 +27,18 @@ type palEntry struct {
 // palEntries are the actions there are now, in order.
 func (pj *jumper) palEntries() []palEntry {
 	var es []palEntry
+	rs := rexOf(pj.current())
 	cmd := func(id, title, category, keywords string) {
+		keys := keysOf(id)
+		if rs != nil && rs.keymap.loaded { // the keys there, as the keymap has them
+			for _, a := range appActions {
+				if a.cmd == id {
+					keys = keyDisplay(rs.keymap.keysFor(a.name))
+				}
+			}
+		}
 		es = append(es, palEntry{key: id, title: title, category: category, keywords: keywords,
-			keys: keysOf(id), run: func() { pj.command(id) }})
+			keys: keys, run: func() { pj.command(id) }})
 	}
 	add := func(key, title, category, keywords string, run func()) {
 		es = append(es, palEntry{key: key, title: title, category: category, keywords: keywords, run: run})
@@ -109,7 +118,7 @@ func (pj *jumper) palEntries() []palEntry {
 	}
 	cmd(cmdSettings, "Settings…", "App", "preferences options profiles scheme font")
 	cmd(cmdQuit, "Quit", "App", "exit close")
-	return es
+	return append(es, pj.rexPalEntries()...)
 }
 
 // tabTitle is what a tab's card is labelled.

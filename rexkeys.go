@@ -39,53 +39,55 @@ const cmdResendScripts = "resend-rex-scripts"
 // appAction is one of the app's actions under its Rex name.
 type appAction struct {
 	name, cmd, title, category string
+	description                string
+	args                       rex.Object // its arguments' JSON schema
 }
 
 var appActions = []appAction{
-	{"client.tab.new", cmdNewTab, "New Tab", "Tab"},
-	{"client.tab.close", cmdCloseTab, "Close Tab", "Tab"},
-	{"client.tab.rename", "", "Rename Tab…", "Tab"},
-	{"client.tab.next", cmdNextTab, "Next Tab", "Tab"},
-	{"client.tab.previous", cmdPrevTab, "Previous Tab", "Tab"},
-	{"client.settings", cmdSettings, "Settings…", "App"},
-	{"client.quit", cmdQuit, "Quit", "App"},
-	{"pane.copy", "", "Copy", "Pane"},
-	{"pane.paste", "", "Paste", "Pane"},
-	{"client.find.open", cmdFind, "Find…", "Find"},
-	{"client.screenshot.region", cmdShotRegion, "Screenshot Region…", "Pane"},
-	{"client.screenshot.pane", cmdShotTerm, "Screenshot Terminal", "Pane"},
-	{"client.workspace.next", cmdNextSpace, "Next Workspace", "Workspace"},
-	{"client.workspace.previous", cmdPrevSpace, "Previous Workspace", "Workspace"},
-	{"client.palette.toggle", cmdPalette, "Command Palette", "App"},
-	{"client.scripts.resend", cmdResendScripts, "Resend Rex Scripts", "Rex"},
-	{"client.font.increase", cmdZoomIn, "Zoom In", "View"},
-	{"client.font.decrease", cmdZoomOut, "Zoom Out", "View"},
-	{"client.font.reset", cmdZoomReset, "Reset Zoom", "View"},
-	{"pane.split.right", cmdSplitRight, "Split Right", "Pane"},
-	{"pane.split.down", cmdSplitDown, "Split Down", "Pane"},
-	{"pane.close", cmdClosePane, "Close Pane", "Pane"},
-	{"session.undo_close", cmdUndoClose, "Undo Close", "Pane"},
-	{"pane.float", cmdFloatPane, "Float Pane", "Pane"},
-	{"pane.zoom", cmdZoomPane, "Zoom Pane", "Pane"},
-	{"pane.swap_next", cmdSwapPane, "Swap with Next Pane", "Pane"},
-	{"pane.focus_next", cmdNextPane, "Next Pane", "Pane"},
-	{"pane.focus_previous", cmdPrevPane, "Previous Pane", "Pane"},
-	{"pane.focus_left", cmdPaneLeft, "Pane to the Left", "Pane"},
-	{"pane.focus_right", cmdPaneRight, "Pane to the Right", "Pane"},
-	{"pane.focus_up", cmdPaneUp, "Pane Above", "Pane"},
-	{"pane.focus_down", cmdPaneDown, "Pane Below", "Pane"},
-	{"client.sidebar.toggle", cmdToggleSidebar, "Toggle Sidebar", "View"},
+	{"client.tab.new", cmdNewTab, "New Tab", "Tab", "", nil},
+	{"client.tab.close", cmdCloseTab, "Close Tab", "Tab", "", nil},
+	{"client.tab.rename", "", "Rename Tab…", "Tab", "", nil},
+	{"client.tab.next", cmdNextTab, "Next Tab", "Tab", "", nil},
+	{"client.tab.previous", cmdPrevTab, "Previous Tab", "Tab", "", nil},
+	{"client.settings", cmdSettings, "Settings…", "App", "", nil},
+	{"client.quit", cmdQuit, "Quit", "App", "", nil},
+	{"pane.copy", "", "Copy", "Pane", "", nil},
+	{"pane.paste", "", "Paste", "Pane", "", nil},
+	{"client.find.open", cmdFind, "Find…", "Find", "", nil},
+	{"client.screenshot.region", cmdShotRegion, "Screenshot Region…", "Pane", "", nil},
+	{"client.screenshot.pane", cmdShotTerm, "Screenshot Terminal", "Pane", "", nil},
+	{"client.workspace.next", cmdNextSpace, "Next Workspace", "Workspace", "", nil},
+	{"client.workspace.previous", cmdPrevSpace, "Previous Workspace", "Workspace", "", nil},
+	{"client.palette.toggle", cmdPalette, "Command Palette", "App", "", nil},
+	{"client.scripts.resend", cmdResendScripts, "Resend Rex Scripts", "Rex", "", nil},
+	{"client.font.increase", cmdZoomIn, "Zoom In", "View", "", nil},
+	{"client.font.decrease", cmdZoomOut, "Zoom Out", "View", "", nil},
+	{"client.font.reset", cmdZoomReset, "Reset Zoom", "View", "", nil},
+	{"pane.split.right", cmdSplitRight, "Split Right", "Pane", "", nil},
+	{"pane.split.down", cmdSplitDown, "Split Down", "Pane", "", nil},
+	{"pane.close", cmdClosePane, "Close Pane", "Pane", "", nil},
+	{"session.undo_close", cmdUndoClose, "Undo Close", "Pane", "", nil},
+	{"pane.float", cmdFloatPane, "Float Pane", "Pane", "", nil},
+	{"pane.zoom", cmdZoomPane, "Zoom Pane", "Pane", "", nil},
+	{"pane.swap_next", cmdSwapPane, "Swap with Next Pane", "Pane", "", nil},
+	{"pane.focus_next", cmdNextPane, "Next Pane", "Pane", "", nil},
+	{"pane.focus_previous", cmdPrevPane, "Previous Pane", "Pane", "", nil},
+	{"pane.focus_left", cmdPaneLeft, "Pane to the Left", "Pane", "", nil},
+	{"pane.focus_right", cmdPaneRight, "Pane to the Right", "Pane", "", nil},
+	{"pane.focus_up", cmdPaneUp, "Pane Above", "Pane", "", nil},
+	{"pane.focus_down", cmdPaneDown, "Pane Below", "Pane", "", nil},
+	{"client.sidebar.toggle", cmdToggleSidebar, "Toggle Sidebar", "View", "", nil},
 }
 
 // modeActions enter and leave keymap modes, by binding them.
 var modeActions = []appAction{
-	{"client.mode.enter", "", "Enter Mode", "Keys"},
-	{"client.mode.exit", "", "Exit Mode", "Keys"},
-	{"client.mode.exit_all", "", "Exit All Modes", "Keys"},
+	{"client.mode.enter", "", "Enter Mode", "Keys", "", nil},
+	{"client.mode.exit", "", "Exit Mode", "Keys", "", nil},
+	{"client.mode.exit_all", "", "Exit All Modes", "Keys", "", nil},
 }
 
 func appActionNamed(name string) *appAction {
-	for _, l := range [][]appAction{appActions, modeActions} {
+	for _, l := range [][]appAction{appActions, modeActions, clientActions} {
 		for i := range l {
 			if l[i].name == name {
 				return &l[i]
@@ -99,8 +101,14 @@ func appActionNamed(name string) *appAction {
 // shortcuts as the default bindings.
 func keymapRequest() rex.Object {
 	var actions, bindings []any
-	for _, a := range append(append([]appAction{}, appActions...), modeActions...) {
+	for _, a := range append(append(append([]appAction{}, appActions...), modeActions...), clientActions...) {
 		ac := rex.Object{"name": a.name, "kind": "client", "title": a.title, "category": a.category}
+		if a.description != "" {
+			ac["description"] = a.description
+		}
+		if a.args != nil {
+			ac["args"] = a.args
+		}
 		if a.name == "client.mode.enter" {
 			ac["args"] = rex.Object{"type": "object", "properties": rex.Object{"mode": rex.Object{"type": "string"}},
 				"required": []any{"mode"}}
@@ -290,7 +298,7 @@ func rexMessage(err error) string {
 // runRexAction runs a binding's action: the app's here, the server's there.
 func (pj *jumper) runRexAction(s *rexSession, p *pane, name string, args map[string]any, origin string) {
 	if appActionNamed(name) != nil {
-		if err := pj.performAction(name, args, p); err != nil {
+		if err := pj.performAction(name, args, p, s); err != nil {
 			pj.showStatus(err.Error(), 5*time.Second)
 		}
 		return
@@ -300,7 +308,10 @@ func (pj *jumper) runRexAction(s *rexSession, p *pane, name string, args map[str
 
 // performAction runs one of the app's actions by its Rex name, for the
 // pane it came from.
-func (pj *jumper) performAction(name string, args map[string]any, p *pane) error {
+func (pj *jumper) performAction(name string, args map[string]any, p *pane, from *rexSession) error {
+	if ok, err := pj.clientAction(name, args, p, from); ok {
+		return err
+	}
 	switch name {
 	case "client.mode.enter":
 		m, _ := args["mode"].(string)
@@ -393,7 +404,7 @@ func (s *rexSession) runAction(name string, args map[string]any, p *pane, origin
 					continue
 				}
 				on := s.panes[block]
-				if err := pj.performAction(act, obj(qo["args"]), on); err != nil {
+				if err := pj.performAction(act, obj(qo["args"]), on, s); err != nil {
 					pj.showStatus(name+": "+act+": "+err.Error(), 8*time.Second)
 				}
 			}

@@ -273,6 +273,32 @@ func (s *rexSession) events(c *rex.Conn, id string) {
 			case "session_destroyed":
 				s.pj.post(func() { s.end("") })
 			}
+		case "client_perform_requested":
+			call, _ := body["call_id"].(string)
+			action, _ := body["action"].(string)
+			block := ""
+			if body["session_id"] == id {
+				block, _ = body["block_id"].(string)
+			}
+			args := obj(body["args"])
+			if call != "" {
+				s.pj.post(func() { s.performRequested(call, action, args, block) })
+			}
+		case "client_prompt_requested":
+			call, _ := body["call_id"].(string)
+			pr := obj(body["prompt"])
+			if call != "" {
+				s.pj.post(func() { s.promptRequested(call, pr) })
+			}
+		case "client_prompt_ended":
+			call, _ := body["call_id"].(string)
+			s.pj.post(func() { s.promptEnded(call) })
+		case "client_call_requested":
+			if call, _ := body["call_id"].(string); call != "" {
+				s.pj.post(func() {
+					s.replyCall(call, nil, rex.Object{"code": "not_supported", "message": "PuddleJumper can't reach other servers for actions"})
+				})
+			}
 		case "keymap_changed":
 			hash, _ := body["hash"].(string)
 			s.pj.post(func() {

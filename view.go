@@ -41,7 +41,7 @@ func (pj *jumper) view() *zp.El {
 			if tb.remote != nil {
 				body = tb.remote.view(tb)
 			}
-			bodies = append(bodies, zp.Col(body).Grow(1).Invisible(!shown))
+			bodies = append(bodies, zp.Col(body).ID(tb.id+".body").Grow(1).Invisible(!shown))
 		}
 	}
 	if len(pj.space().tabs) == 0 {
@@ -81,7 +81,7 @@ func (pj *jumper) view() *zp.El {
 	).Grow(1).Bg(ct.Window).Fg(ct.Text)
 	layers := []*zp.El{main, pj.prefsView(), pj.schemeEditor(), pj.spaceDialog(), pj.closeSpaceBox(), pj.renameDialog(), pj.paletteView(), pj.quitBox(), pj.tmuxCloseBox(), pj.rexCloseBox(), pj.rexConnectView()}
 	layers = append(layers, pj.rexSessionBoxes()...)
-	layers = append(layers, pj.tmuxDialog(), pj.pasteBox())
+	layers = append(layers, pj.tmuxDialog(), pj.pasteBox(), pj.promptView())
 	root := zp.Stack(layers...).Grow(1)
 	ft := t // the frame's: the toolbar sits in it
 	if pj.settings.FrameColours {
@@ -108,6 +108,9 @@ func (pj *jumper) paneChrome(p *pane) *zp.Theme {
 		return pj.ct
 	}
 	name := pj.settings.resolve(p.profile).scheme
+	if p.schemeOver != "" {
+		name = p.schemeOver
+	}
 	if name == pj.settings.Scheme {
 		return pj.ct
 	}
@@ -314,6 +317,9 @@ func edgeTheme(t *zp.Theme, bg zp.Color) *zp.Theme {
 func (pj *jumper) terminal(p *pane) *zp.El {
 	s := pj.settings
 	r := s.resolve(p.profile)
+	if p.schemeOver != "" {
+		r.scheme = p.schemeOver
+	}
 	return zp.Terminal(pj.theme, p.id, p.term).
 		Scheme(pj.scheme(r.scheme)).Font(r.font).Size(pointsToPx(r.size)).
 		LineSpacing(s.LineSpacing).MinContrast(s.MinContrast).BgOpacity(s.Opacity).

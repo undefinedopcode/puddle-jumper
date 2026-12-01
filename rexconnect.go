@@ -343,6 +343,7 @@ func (pj *jumper) serversMenu(item func(id, label string, run func()) zp.MenuBar
 			}),
 			item("srv.end", "&End Rex Session “"+amp(s.label)+"”…", func() { pj.rexEnding = s }))
 	}
+	m.Items = append(m.Items, pj.rexActionsMenu(item)...)
 	m.Items = append(m.Items, zp.MenuBarItem{Separator: true},
 		item("srv.edit", "&Edit Servers…", func() {
 			pj.openPrefs()
