@@ -18,6 +18,10 @@ import (
 // the terminal scheme's colours over it (chromeOf, paneChrome). It
 // follows the desktop's changes as they happen.
 
+var layoutChoices = []zp.Option{
+	{Value: "toolbar", Label: "Toolbar across the top"}, {Value: "sidebar", Label: "Sidebar full height"},
+}
+
 var colourChoices = []zp.Option{
 	{Value: "desktop", Label: "From the desktop"}, {Value: "own", Label: "PuddleJumper's own"},
 }

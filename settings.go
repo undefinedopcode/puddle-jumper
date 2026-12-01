@@ -48,8 +48,12 @@ type Settings struct {
 	FollowReducedMotion bool   `json:"followReducedMotion"`
 	// Colours: the window's, "desktop" or "own"; UIFont its font ("":
 	// the desktop's).
-	Colours       string `json:"windowColours"`
-	UIFont        string `json:"uiFont"`
+	Colours string `json:"windowColours"`
+	UIFont  string `json:"uiFont"`
+	// WindowLayout: "toolbar" (the toolbar spans the window's top, the
+	// sidebar below it) or "sidebar" (the sidebar runs the window's
+	// height, the toolbar beside it).
+	WindowLayout  string `json:"windowLayout"`
 	DimInactive   bool   `json:"dimInactivePanes"`        // the panes without the keyboard, a little darker
 	DesatInactive bool   `json:"desaturateInactivePanes"` // and greyer (a layer each: off by default)
 	CrossfadeTabs bool   `json:"crossfadeTabs"`
@@ -163,6 +167,9 @@ func (s *Settings) fix() {
 	}
 	if s.Scheme == "" {
 		s.Scheme = d.Scheme
+	}
+	if s.WindowLayout != "sidebar" {
+		s.WindowLayout = "toolbar"
 	}
 	if s.Colours != "own" {
 		s.Colours = "desktop"

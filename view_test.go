@@ -41,16 +41,16 @@ func TestSidebarCards(t *testing.T) {
 		}
 	}
 	// Local tabs share every grouping's one group: no headers, just the
-	// cards (in one container, to drag them in).
+	// cards.
 	for _, by := range []string{"", "kind", "host", "session"} {
 		pj.settings.GroupBy = by
-		if n := len(pj.sidebarCards()); n != 1 {
-			t.Fatalf("grouped by %q: %d elements, want the cards' container", by, n)
+		if n := pj.nav(true); len(n.Sections) != 0 || len(n.Items) != 2 || n.Items[0].Row == nil {
+			t.Fatalf("grouped by %q: %d sections, %d items", by, len(n.Sections), len(n.Items))
 		}
 	}
 	pj.settings.Compact = true
-	if n := len(pj.sidebarCards()); n != 1 {
-		t.Fatalf("compact: %d", n)
+	if n := pj.nav(true); len(n.Items) != 2 || n.Items[1].Row == nil {
+		t.Fatalf("compact: %d", len(n.Items))
 	}
 	if w := pj.compactThumbW(); w < compactThumbMinW || w > compactThumbMaxW {
 		t.Fatalf("thumbnail width %v", w)
@@ -75,6 +75,9 @@ func TestTabStrip(t *testing.T) {
 		t.Fatal("not toggled")
 	}
 	pj.view() // builds with the strip
+	if n := pj.nav(true); n.Items[0].Tab == nil || n.Items[0].Row != nil {
+		t.Fatal("not drawn as tabs")
+	}
 	pj.winW = 800
 	if w := pj.stripTabW(2); w != stripTabMax {
 		t.Fatalf("two tabs: %v", w)
@@ -185,14 +188,14 @@ func TestReorderTabs(t *testing.T) {
 		}
 		return s
 	}
-	pj.tabsEvent(zp.Reordered{ID: "cards", Key: a.id, From: 0, To: 2})
+	pj.tabsEvent(zp.Reordered{ID: "cards.items", Key: a.id, From: 0, To: 2})
 	if names() != "bcad" || w.tabs[w.active] != b {
 		t.Fatalf("order %s, shown %d", names(), w.active)
 	}
-	// A group's: only its slots change (here a group of b, a and d).
-	pj.reorderTab(w, []string{b.id, a.id, d.id}, 2, 0)
-	if names() != "dcba" {
-		t.Fatalf("within a group: %s", names())
+	// The strip's tabs too.
+	pj.tabsEvent(zp.Reordered{ID: "cards.tabs", Key: d.id, From: 3, To: 0})
+	if names() != "dbca" || w.tabs[w.active] != b {
+		t.Fatalf("strip: order %s, shown %d", names(), w.active)
 	}
 
 	// The sidebar's edge sizes it, in bounds; into the window's edge it
@@ -218,7 +221,7 @@ func TestReorderTabs(t *testing.T) {
 		t.Fatalf("reset to %v", pj.settings.SidebarWidth)
 	}
 	// A double click on the strip's empty end opens a tab.
-	pj.tabsEvent(zp.Click{ID: "strip.end", Count: 2})
+	pj.tabsEvent(zp.Click{ID: "cards.tabs", Count: 2})
 	if len(w.tabs) != 5 {
 		t.Fatalf("tabs %d", len(w.tabs))
 	}

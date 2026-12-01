@@ -61,11 +61,6 @@ func (pj *jumper) view() *zp.El {
 		Cursor(zp.CursorPointer).Transition(ct.Transition / 2).
 		Hover(func(s *zp.Style) { s.Background, s.Foreground = ct.Hover, ct.Text }).
 		Tooltip("New tab (" + keysOf(cmdNewTab) + ")")
-	sidebar := zp.Col(
-		zp.Col(pj.spaceHeader()).Padding(sidebarPad, sidebarPad, 4, sidebarPad),
-		zp.Scroll(zp.Col(pj.sidebarCards()...).Gap(pj.cardGap()).Padding(4, sidebarPad, sidebarPad, sidebarPad)).Grow(1),
-		zp.Col(newTab).Padding(0, sidebarPad, sidebarPad, sidebarPad),
-	).W(zp.Px(pj.settings.SidebarWidth)).Shrink(0)
 	// The same space on every side of the panes: the pane gap, or room
 	// for the focus glow to show whole, whichever is more.
 	edge := pj.paneEdge() - pj.glowPad() // each tab's body adds the rest
@@ -73,34 +68,35 @@ func (pj *jumper) view() *zp.El {
 	if d := pj.crossfadeTabs(); d > 0 && pj.current() != nil {
 		panes.CrossfadeOn(pj.current().id, d)
 	}
-	var body *zp.El
-	if pj.sidebarShown() {
-		body = zp.Row(
-			sidebar,
-			pj.sidebarEdge(ct),
-			panes,
-		)
-	} else {
-		body = zp.Col(
-			pj.tabStrip(),
-			panes,
-		)
+	ft := t // the frame's, and the bars': the toolbar sits in them
+	if pj.settings.FrameColours {
+		ft = ct
 	}
-	main := zp.Col(
-		body.Grow(1).MinH(zp.Px(0)),
-		pj.statusBar(ct),
-	).Grow(1).Bg(ct.Window).Fg(ct.Text)
+	layout := zp.ShellInset
+	if pj.settings.WindowLayout == "sidebar" {
+		layout = zp.ShellFullHeight
+	}
+	cross := 180 * time.Millisecond
+	if pj.settings.Effects == "off" {
+		cross = -1
+	}
+	main := zp.Shell(ft, pj.nav(true), zp.ShellOpts{
+		Layout: layout, State: pj.sidebarState(), TabsWhenClosed: true,
+		Title: pj.titleText(), Toolbar: pj.toolbar(ft), NoToggle: true, // the toolbar's
+		Sidebar:      zp.SidebarOpts{Header: pj.spaceHeader(), Footer: newTab, Gap: pj.cardGap(), Padding: sidebarPad},
+		TabsLeading:  pj.spaceHeader().Shrink(0),
+		TabsTrailing: pj.stripEnd(),
+		SidebarTheme: ct, SidebarBg: ct.Window, NoDivider: true,
+		Crossfade: cross,
+	}, zp.Col(panes, pj.statusBar(ct)).Grow(1)).Bg(ct.Window).Fg(ct.Text)
 	layers := []*zp.El{main, pj.toaster(), pj.prefsView(), pj.schemeEditor(), pj.spaceDialog(), pj.closeSpaceBox(), pj.renameDialog(), pj.paletteView(), pj.quitBox(), pj.tmuxCloseBox(), pj.rexCloseBox(), pj.rexConnectView()}
 	layers = append(layers, pj.rexSessionBoxes()...)
 	layers = append(layers, pj.tmuxDialog(), pj.pasteBox(), pj.promptView())
 	layers = append(layers, pj.startAskView(), pj.stopAskView())
-	root := zp.Stack(layers...).Grow(1)
-	ft := t // the frame's: the toolbar sits in it
+	root := zp.Stack(layers...).Grow(1).OwnTitlebar(true) // the Shell's
 	if pj.settings.FrameColours {
 		root.FrameTheme(ct)
-		ft = ct
 	}
-	root.Titlebar(pj.toolbar(ft))
 	return root
 }
 

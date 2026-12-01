@@ -116,8 +116,8 @@ type jumper struct {
 
 	termMenuOpen *termMenu // a terminal's right-click menu (termmenu.go)
 
-	rules       rulesCache // program resume's trust rules (resume.go)
-	edgeFrom    float32    // the sidebar's width when its edge's drag began
+	rules       rulesCache      // program resume's trust rules (resume.go)
+	sb          zp.SidebarState // the sidebar's, for the Shell (sidebarState)
 	resumeOrder uint64
 	saved       string  // the session as last written
 	winW        float32 // the window's content size, logical px (Resize)
@@ -819,8 +819,9 @@ func (pj *jumper) refocus() {
 }
 
 // setTitle names the window after the focused pane.
-func (pj *jumper) setTitle() {
-	// As PuddleJumper's: the terminal's title, the workspace, the app.
+// titleText is the window's title, as PuddleJumper's: the terminal's
+// title, the workspace, the app.
+func (pj *jumper) titleText() string {
 	var parts []string
 	if p := pj.focused(); p != nil && p.title != "" {
 		parts = append(parts, p.title)
@@ -828,8 +829,11 @@ func (pj *jumper) setTitle() {
 	if len(pj.spaces) > 1 {
 		parts = append(parts, pj.space().name)
 	}
-	title := strings.Join(append(parts, "PuddleJumper"), " — ")
-	if title != pj.title {
+	return strings.Join(append(parts, "PuddleJumper"), " — ")
+}
+
+func (pj *jumper) setTitle() {
+	if title := pj.titleText(); title != pj.title {
 		pj.title = title
 		pj.win.SetTitle(title)
 	}

@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"strings"
 
 	zp "github.com/undefinedopcode/zeropoint"
 )
@@ -45,17 +44,24 @@ func (pj *jumper) cardGroup(t *tab) (key, name string, icon *zp.IconImage) {
 	return "", "", nil
 }
 
-// sidebarCards are the current workspace's cards, under group headers
-// when there's more than one group.
-func (pj *jumper) sidebarCards() []*zp.El {
+// nav is the current workspace's tabs as the Shell's: drawn as cards in
+// the sidebar (or, closed, tabs along the top: whichever's shown; draw
+// false for neither, to read events), under group headers when there's
+// more than one group.
+func (pj *jumper) nav(draw bool) zp.Nav {
 	w := pj.space()
+	n := zp.Nav{ID: "cards", Reorderable: true}
+	if w.active >= 0 && w.active < len(w.tabs) {
+		n.Selected = w.tabs[w.active].id
+	}
 	type group struct {
 		key, name string
 		icon      *zp.IconImage
-		cards     []*zp.El
+		n         int
 	}
 	var groups []*group
 	byKey := map[string]*group{}
+	tw := pj.stripTabW(len(w.tabs))
 	for i, tb := range w.tabs {
 		key, name, icon := pj.cardGroup(tb)
 		g := byKey[key]
@@ -64,31 +70,31 @@ func (pj *jumper) sidebarCards() []*zp.El {
 			byKey[key] = g
 			groups = append(groups, g)
 		}
-		shown := i == w.active
-		card := pj.card(tb, shown)
-		if pj.settings.Compact {
-			card = pj.compactCard(tb, shown)
+		g.n++
+		it := zp.NavItem{ID: tb.id, Section: key}
+		if draw {
+			shown := i == w.active
+			switch {
+			case !pj.sidebarShown():
+				it.Tab = pj.stripTab(tb, shown, tw)
+			case pj.settings.Compact:
+				it.Row = pj.compactCard(tb, shown)
+			default:
+				it.Row = pj.card(tb, shown)
+			}
 		}
-		g.cards = append(g.cards, card.Key(tb.id))
+		n.Items = append(n.Items, it)
 	}
-	// Each group's cards drag to reorder their tabs (within the group).
-	cards := func(id string, cs []*zp.El) *zp.El {
-		return zp.Col(cs...).ID(id).Gap(pj.cardGap()).Reorderable()
-	}
-	if len(groups) <= 1 { // headers only say something with two or more
-		if len(groups) == 0 {
-			return nil
-		}
-		return []*zp.El{cards("cards", groups[0].cards)}
-	}
-	var out []*zp.El
-	for _, g := range groups {
-		out = append(out, pj.groupHeader(g.key, g.name, g.icon, len(g.cards)))
-		if !pj.collapsed[g.key] {
-			out = append(out, cards("cards."+g.key, g.cards))
+	if len(groups) >= 2 { // headers only say something with two or more
+		for _, g := range groups {
+			sec := zp.NavSection{Key: g.key, Label: g.name, Collapsed: pj.collapsed[g.key]}
+			if draw {
+				sec.Header = pj.groupHeader(g.key, g.name, g.icon, g.n)
+			}
+			n.Sections = append(n.Sections, sec)
 		}
 	}
-	return out
+	return n
 }
 
 // groupHeader is a group's: a chevron that folds it, its icon and name,
@@ -175,48 +181,40 @@ func (pj *jumper) compactCard(tb *tab, shown bool) *zp.El {
 const (
 	sidebarDefaultW = 220
 	sidebarHideW    = 100 // dragged narrower than this, it hides
-	sidebarEdgeW    = 6
 )
 
-// sidebarEdge is the sidebar's right edge: drag it to size the sidebar
-// (into the window's edge hides it), double-click it for the default.
-func (pj *jumper) sidebarEdge(t *zp.Theme) *zp.El {
-	return zp.Col().ID("sidebar.edge").W(zp.Px(sidebarEdgeW)).Margin(0, 0, 0, -sidebarEdgeW).Self(zp.Stretch).Shrink(0).
-		Draggable().Cursor(zp.CursorResizeCol).Radius(3).Transition(t.Transition).
-		Hover(func(s *zp.Style) { s.Background = t.Border }).
-		Tooltip("Drag to size the sidebar; double-click for the default")
+// sidebarState is the sidebar's state for the Shell, from the settings.
+func (pj *jumper) sidebarState() *zp.SidebarState {
+	s := &pj.sb
+	s.ID, s.MinW, s.MaxW, s.DefaultW, s.CloseW = "sidebar", 140, 600, sidebarDefaultW, sidebarHideW
+	s.Open, s.Width = pj.sidebarShown(), pj.settings.SidebarWidth
+	return s
 }
 
-// reorderTab moves the tab with this ID among those keyed in order (one
-// group's, or all), from position from to to: the other tabs keep their
-// places, and the one shown stays shown.
-func (pj *jumper) reorderTab(w *workspace, order []string, from, to int) {
-	if from < 0 || from >= len(order) || to < 0 || to >= len(order) || from == to {
+// orderTabs puts w's tabs in this order (by ID): the one shown stays
+// shown.
+func (pj *jumper) orderTabs(w *workspace, order []string) {
+	if len(order) != len(w.tabs) {
 		return
 	}
 	var shown *tab
 	if w.active >= 0 && w.active < len(w.tabs) {
 		shown = w.tabs[w.active]
 	}
-	moved := append([]string(nil), order...)
-	id := moved[from]
-	moved = append(moved[:from], moved[from+1:]...)
-	moved = append(moved[:to], append([]string{id}, moved[to:]...)...)
 	byID := map[string]*tab{}
-	in := map[string]bool{}
 	for _, t := range w.tabs {
 		byID[t.id] = t
 	}
+	tabs := make([]*tab, 0, len(order))
 	for _, id := range order {
-		in[id] = true
-	}
-	next := 0
-	for i, t := range w.tabs {
-		if in[t.id] { // a slot of the group's: its next tab in the new order
-			w.tabs[i] = byID[moved[next]]
-			next++
+		if t := byID[id]; t != nil {
+			tabs = append(tabs, t)
 		}
 	}
+	if len(tabs) != len(w.tabs) {
+		return
+	}
+	w.tabs = tabs
 	for i, t := range w.tabs {
 		if t == shown {
 			w.active = i
@@ -224,60 +222,33 @@ func (pj *jumper) reorderTab(w *workspace, order []string, from, to int) {
 	}
 }
 
-// groupTabs are the IDs of the tabs a card container holds, in order:
-// "cards" all of them, "cards.KEY" a group's.
-func (pj *jumper) groupTabs(w *workspace, container string) []string {
-	key, grouped := strings.CutPrefix(container, "cards.")
-	var ids []string
-	for _, t := range w.tabs {
-		if k, _, _ := pj.cardGroup(t); !grouped || k == key {
-			ids = append(ids, t.id)
-		}
-	}
-	return ids
-}
-
-// tabsEvent handles reordering and the sidebar's edge; it reports whether
-// ev was one of theirs.
+// tabsEvent handles the sidebar's edge (sizing it; into the window's
+// edge it hides, keeping its width; a double click resets it), dragging
+// cards and tabs to reorder them, and a double click on the tabs' empty
+// end (a new tab); it reports whether ev was one of theirs.
 func (pj *jumper) tabsEvent(ev zp.Event) bool {
-	switch e := ev.(type) {
-	case zp.Reordered:
-		if e.ID != "cards" && !strings.HasPrefix(e.ID, "cards.") {
-			return false
+	if s := pj.sidebarState(); s.Event(ev) {
+		open, width := s.Open, s.Width
+		pj.change(func(st *Settings) { st.SidebarWidth = width })
+		if !open && pj.sidebarShown() {
+			pj.toggleSidebar() // saves
 		}
-		w := pj.space()
-		pj.reorderTab(w, pj.groupTabs(w, e.ID), e.From, e.To)
-	case zp.Drag:
-		if e.ID != "sidebar.edge" {
-			return false
-		}
-		if e.Phase == zp.DragStart {
-			pj.edgeFrom = pj.settings.SidebarWidth
-		}
-		want := pj.edgeFrom + e.DX
-		if e.Phase == zp.DragEnd && want < sidebarHideW {
-			// Into the window's edge: hidden, its width kept.
-			pj.change(func(s *Settings) { s.SidebarWidth = pj.edgeFrom })
-			pj.toggleSidebar()
-		} else {
-			pj.change(func(s *Settings) { s.SidebarWidth = want }) // fix keeps it in bounds
-		}
-		if e.Phase == zp.DragEnd {
+		if d, ok := ev.(zp.Drag); !ok || d.Phase == zp.DragEnd {
 			pj.saveSettings()
 		}
-	case zp.Click:
-		switch {
-		case e.ID == "sidebar.edge" && e.Count == 2:
-			pj.change(func(s *Settings) { s.SidebarWidth = sidebarDefaultW })
-			pj.saveSettings()
-		case e.ID == "strip.end" && e.Count == 2:
-			pj.command(cmdNewTab)
-		case e.ID == "sidebar.edge" || e.ID == "strip.end":
-		default:
-			return false
-		}
-	default:
-		return false
+		return true
 	}
-	return true
+	if e, ok := pj.nav(false).Event(ev); ok {
+		if e.Kind == zp.NavMove {
+			pj.orderTabs(pj.space(), e.Order)
+		}
+		return true
+	}
+	if c, ok := ev.(zp.Click); ok && c.ID == "cards.tabs" {
+		if c.Count == 2 {
+			pj.command(cmdNewTab)
+		}
+		return true
+	}
+	return false
 }

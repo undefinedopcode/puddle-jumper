@@ -5,9 +5,9 @@ import (
 )
 
 // The tab strip, PuddleJumper's "standard" tab layout: with the sidebar
-// hidden, the tabs as a row of cards along the top, drawn as the
-// sidebar's are but without previews; then New Tab, and a list of every
-// tab. The workspace switcher leads it.
+// hidden, the Shell shows the tabs as a row of cards along the top, drawn
+// as the sidebar's are but without previews; then New Tab, and a list of
+// every tab. The workspace switcher leads it.
 
 const cmdToggleSidebar = "toggle-sidebar"
 
@@ -42,15 +42,12 @@ func (pj *jumper) stripTabW(n int) float32 {
 	return max(stripTabMin, min(room/float32(n), stripTabMax))
 }
 
-// tabStrip is the strip along the top.
-func (pj *jumper) tabStrip() *zp.El {
+// stripEnd is what follows the tabs along the top: New Tab, and a list
+// of every tab.
+func (pj *jumper) stripEnd() *zp.El {
 	t := pj.ct
-	w := pj.space()
-	tw := pj.stripTabW(len(w.tabs))
-	var tabs []*zp.El
 	var all []*zp.El
-	for i, tb := range w.tabs {
-		tabs = append(tabs, pj.stripTab(tb, i == w.active, tw).Key(tb.id))
+	for _, tb := range pj.space().tabs {
 		all = append(all, zp.MenuItem(pj.theme, "strip.go."+tb.id, tabTitle(tb), ""))
 	}
 	listAll := zp.IconButton(t, "strip.all", zp.IconChevronDown).Tooltip("All tabs").
@@ -58,14 +55,8 @@ func (pj *jumper) tabStrip() *zp.El {
 	if pj.stripMenu {
 		listAll.Bg(t.Pressed)
 	}
-	return zp.Row(
-		pj.spaceHeader().Shrink(0),
-		zp.Scroll(zp.Row(zp.Row(tabs...).ID("cards").Gap(4).Align(zp.Center).Reorderable(),
-			// The empty end: a double click opens a tab.
-			zp.Row().ID("strip.end").Grow(1).Self(zp.Stretch)).Align(zp.Center).H(zp.Px(40))).ScrollAxes(true, false).Grow(1).MinW(zp.Px(0)).H(zp.Px(40)),
-		zp.IconButton(t, "sidebar.new", iconNew).Tooltip("New tab ("+keysOf(cmdNewTab)+")"),
-		listAll,
-	).Align(zp.Center).Gap(6).Padding(4, sidebarPad, 4, sidebarPad).Shrink(0)
+	return zp.Row(zp.IconButton(t, "sidebar.new", iconNew).Tooltip("New tab ("+keysOf(cmdNewTab)+")"), listAll).
+		Gap(6).Align(zp.Center)
 }
 
 // stripTab is a tab in the strip: the protocol icon, the title, a dot

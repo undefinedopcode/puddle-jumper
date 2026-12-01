@@ -226,6 +226,8 @@ func (pj *jumper) appearancePage() *zp.El {
 	s := pj.file
 	return zp.Col(
 		pj.section("Window",
+			pj.field("Layout", "Where the toolbar and the sidebar go. With the sidebar hidden, the tabs run along the top either way.",
+				zp.Select(t, "set.winlayout", layoutChoices, s.WindowLayout).W(zp.Px(240))),
 			pj.field("Colours", "The desktop's colour scheme for dialogs, menus and the bars. The sidebar and panes take the terminal scheme's.",
 				zp.Select(t, "set.colours", colourChoices, s.Colours).W(zp.Px(240))),
 			pj.field("Interface font", "", zp.Select(t, "set.uifont", pj.uiFontOptions(s.UIFont), s.UIFont).W(zp.Px(240))),
@@ -626,6 +628,8 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			p.profile = e.Value
 		case "set.font":
 			pj.change(func(s *Settings) { s.Font = e.Value })
+		case "set.winlayout":
+			pj.change(func(s *Settings) { s.WindowLayout = e.Value })
 		case "set.colours":
 			pj.change(func(s *Settings) { s.Colours = e.Value })
 		case "set.uifont":
