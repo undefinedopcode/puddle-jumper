@@ -128,7 +128,7 @@ func TestServersPage(t *testing.T) {
 	pj.theme = &zp.DarkTheme
 	pj.spaces = []*workspace{{id: "w", name: "W"}}
 	pj.openPrefs()
-	pj.prefs.page = "servers"
+	pj.prefs.st.Page = "servers"
 	pj.prefsView()
 	pj.prefsEvent(zp.Click{ID: "set.srv.add"})
 	pj.prefsEvent(zp.TextChanged{ID: "set.srv.name", Text: "Box"})

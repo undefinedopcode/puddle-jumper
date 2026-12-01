@@ -351,7 +351,7 @@ func (pj *jumper) serversMenu(item func(id, label string, run func()) zp.MenuBar
 	m.Items = append(m.Items, zp.MenuBarItem{Separator: true},
 		item("srv.edit", "&Edit Servers…", func() {
 			pj.openPrefs()
-			pj.prefs.page = "servers"
+			pj.prefs.st.Page = "servers"
 		}))
 	return m
 }

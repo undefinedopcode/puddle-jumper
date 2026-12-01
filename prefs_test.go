@@ -99,3 +99,66 @@ func TestProfileEvents(t *testing.T) {
 		t.Fatalf("delete: %+v", pj.file.Profiles)
 	}
 }
+
+// Settings › search finds settings across the pages, by label,
+// description and keyword; a reset puts the stored value back to its
+// default, a page's every one on it.
+func TestPrefsSearchAndReset(t *testing.T) {
+	home(t)
+	file, _, _ := loadSettings()
+	pj := &jumper{file: file, settings: file.clone()}
+	pj.openPrefs()
+	find := func(q string) []string {
+		var ids []string
+		for _, s := range zp.SettingsMatches(q, pj.prefsPages(), pj.prefsSettings()) {
+			ids = append(ids, s.ID)
+		}
+		return ids
+	}
+	for q, want := range map[string]string{
+		"italic":       "set.italic",     // label, Appearance
+		"older":        "set.bold",       // description
+		"transparency": "set.opacity",    // keyword, Colours
+		"caret":        "",               // nothing
+		"blinking":     "set.blink",      // Terminal
+		"restore":      "set.reopen",     // keyword, Tabs & Window
+		"toasts":       "set.toasts",     // keyword
+		"cursor shape": "set.shape",      // section and label
+		"quiet":        "set.watchquiet", // a custom control's keyword
+	} {
+		got := find(q)
+		if want == "" && len(got) != 0 || want != "" && !slices.Contains(got, want) {
+			t.Errorf("%q: %v, want %s", q, got, want)
+		}
+	}
+
+	d := defaultSettings()
+	pj.prefsEvent(zp.Toggled{ID: "set.italic", On: !d.Italic})
+	pj.prefsEvent(zp.ValueChanged{ID: "set.size", Value: 20})
+	pj.prefsEvent(zp.ValueChanged{ID: "set.quietafter", Value: 99})
+	pj.prefsEvent(zp.Click{ID: "set.italic.reset"})
+	if pj.file.Italic != d.Italic || pj.file.FontSize != 20 {
+		t.Fatalf("reset italic: %v %v", pj.file.Italic, pj.file.FontSize)
+	}
+	pj.prefsEvent(zp.Click{ID: "set.watchquiet.reset"}) // a custom control's
+	if pj.file.QuietAfter != d.QuietAfter {
+		t.Fatalf("reset silence: %v", pj.file.QuietAfter)
+	}
+	pj.prefsEvent(zp.Toggled{ID: "set.italic", On: !d.Italic})
+	pj.prefsEvent(zp.Selected{ID: "set.page", Value: "appearance"})
+	pj.prefsEvent(zp.Click{ID: "set.resetpage"})
+	if pj.file.Italic != d.Italic || pj.file.FontSize != d.FontSize {
+		t.Fatalf("reset page: %v %v", pj.file.Italic, pj.file.FontSize)
+	}
+
+	pj.prefsEvent(zp.Selected{ID: "set.page", Value: "terminal"})
+	pj.prefsEvent(zp.TextChanged{ID: "set.search", Text: "scheme"})
+	pj.prefsEvent(zp.Click{ID: "set.goto.colours"})
+	if pj.prefs.st.Page != "colours" || pj.prefs.st.Query != "" {
+		t.Fatalf("goto: %+v", pj.prefs.st)
+	}
+	pj.prefsEvent(zp.ShortcutPressed{ID: "set.find"})
+	if pj.focusTo != "set.search" {
+		t.Fatalf("find: focus %q", pj.focusTo)
+	}
+}

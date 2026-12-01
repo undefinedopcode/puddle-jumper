@@ -54,7 +54,7 @@ func TestSchemeImportAndEdit(t *testing.T) {
 	}
 	pj.newSpace("A", "", "")
 	pj.openPrefs()
-	pj.prefs.page = "colours"
+	pj.prefs.st.Page = "colours"
 	pj.editScheme("Harbour")
 	pj.view() // the editor and the gallery build
 }

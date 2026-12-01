@@ -21,8 +21,10 @@ import (
 // command line's overrides); the file is written when the dialog closes.
 
 type prefsState struct {
-	open       bool
-	page       string // "appearance", "colours", "terminal", "window", "profiles", "servers"
+	open bool
+	// st: the page shown ("appearance", "colours", "terminal", "window",
+	// "profiles", "servers"), the search, narrow or not.
+	st         zp.SettingsState
 	profile    string // the profile being edited
 	server     string // the saved server being edited
 	rexScripts string // the scripts file as Settings opened
@@ -74,11 +76,16 @@ func (pj *jumper) saveSettings() {
 func (pj *jumper) openPrefs() {
 	p := &pj.prefs
 	p.open = true
-	p.rexScripts = pj.settings.RexScripts
-	if p.page == "" {
-		p.page = "appearance"
+	p.st.ID = "set"
+	if pj.win != nil {
+		// Ctrl+F searches the settings, while they're open.
+		pj.win.SetShortcuts(append([]zp.Shortcut{zp.SettingsFind("set")}, shortcuts...))
 	}
-	if p.page == "servers" {
+	p.rexScripts = pj.settings.RexScripts
+	if p.st.Page == "" {
+		p.st.Page = "appearance"
+	}
+	if p.st.Page == "servers" {
 		pj.checkLocal()
 	}
 	if pj.file.profileIndex(p.profile) < 0 {
@@ -95,6 +102,9 @@ func (pj *jumper) openPrefs() {
 
 func (pj *jumper) closePrefs() {
 	pj.prefs.open = false
+	if pj.win != nil {
+		pj.win.SetShortcuts(shortcuts)
+	}
 	if pj.settings.RexScripts != pj.prefs.rexScripts {
 		// Sent again as the setting changes, as PuddleJumper does.
 		for _, s := range pj.rex {
@@ -136,38 +146,154 @@ func monospaceFonts() []string {
 func (pj *jumper) prefsView() *zp.El {
 	t := pj.theme
 	p := &pj.prefs
-	item := func(key, label string, icon *zp.IconImage) *zp.El {
-		return zp.Row(zp.Icon(icon, 16).Fg(t.TextDim), zp.Text(label)).Key(key).Gap(10).Align(zp.Center).Padding(7, 10)
+	w, h := float32(880), float32(600)
+	p.st.Narrow = pj.winW > 0 && pj.winW < 760
+	if p.st.Narrow {
+		w = max(320, pj.winW-40)
 	}
-	nav := zp.ListView(t, "set.page", p.page,
-		item("appearance", "Appearance", iconLocal),
-		item("colours", "Colours", iconPalette),
-		item("terminal", "Terminal", iconSettings),
-		item("window", "Tabs & Window", iconWindow),
-		item("profiles", "Profiles", iconProfiles),
-		item("servers", "Servers & Rex", iconRex),
-	).W(zp.Px(180)).Shrink(0)
-	var page *zp.El
-	switch p.page {
-	case "colours":
-		page = pj.coloursPage()
-	case "window":
-		page = pj.windowPage()
-	case "terminal":
-		page = pj.terminalPage()
-	case "profiles":
-		page = pj.profilesPage()
-	case "servers":
-		page = pj.serversPage()
-	default:
-		page = pj.appearancePage()
+	if pj.winH > 0 {
+		h = min(h, max(320, pj.winH-60))
 	}
 	body := zp.Col(
 		zp.Row(zp.Text("Settings").Bold().Size(t.FontSize+3), zp.Spacer(),
 			zp.IconButton(t, "set.close", zp.IconClose).Tooltip("Close (Escape)")).Align(zp.Center),
-		zp.Row(nav, zp.Scroll(page.Padding(0, 14, 0, 4)).Grow(1)).Gap(16).Grow(1).MinH(zp.Px(0)),
-	).Gap(14).W(zp.Px(880)).H(zp.Px(600))
+		zp.SettingsView(t, &p.st, pj.prefsPages(), pj.prefsSettings()),
+	).Gap(14).W(zp.Px(w)).H(zp.Px(h))
 	return zp.Modal(t, "set", p.open, body)
+}
+
+// prefsPages are the settings' pages: their settings are prefsSettings';
+// some have content of their own (the scheme gallery, the profiles, the
+// servers), found by search through their keywords.
+func (pj *jumper) prefsPages() []zp.SettingsPage {
+	pages := []zp.SettingsPage{
+		{Key: "appearance", Label: "Appearance", Icon: iconLocal},
+		{Key: "colours", Label: "Colours", Icon: iconPalette, Keywords: []string{"scheme", "theme", "gallery", "import", "ghostty", "konsole"}},
+		{Key: "terminal", Label: "Terminal", Icon: iconSettings},
+		{Key: "window", Label: "Tabs & Window", Icon: iconWindow},
+		{Key: "profiles", Label: "Profiles", Icon: iconProfiles, Keywords: []string{"profile", "program", "shell", "arguments", "ssh", "folder", "start in"}},
+		{Key: "servers", Label: "Servers & Rex", Icon: iconRex, Keywords: []string{"rex", "atlantis", "server", "saved", "scripts", "lua", "remote"}},
+	}
+	// Only the page shown builds its own content.
+	switch pj.prefs.st.Page {
+	case "colours":
+		pages[1].Top = pj.schemeGallery()
+	case "profiles":
+		pages[4].Top = pj.profilesPage()
+	case "servers":
+		pages[5].Top = pj.serversPage()
+	}
+	return pages
+}
+
+// prefsSettings are the settings, as the scaffold shows them: each with
+// its value and default.
+func (pj *jumper) prefsSettings() []zp.Setting {
+	t := pj.theme
+	s, d := pj.file, defaultSettings()
+	f := func(v float32) float64 { return float64(v) }
+	quiet := func(s *Settings) string { return fmt.Sprint(s.WatchQuiet, s.QuietAfter) }
+	return []zp.Setting{
+		// Appearance
+		{ID: "set.winlayout", Page: "appearance", Section: "Window", Label: "Layout",
+			Description: "Where the toolbar and the sidebar go. With the sidebar hidden, the tabs run along the top either way.",
+			Value:       s.WindowLayout, Default: d.WindowLayout, Options: layoutChoices},
+		{ID: "set.colours", Page: "appearance", Section: "Window", Label: "Colours",
+			Description: "The desktop's colour scheme for dialogs, menus and the bars. The sidebar and panes take the terminal scheme's.",
+			Value:       s.Colours, Default: d.Colours, Options: colourChoices},
+		{ID: "set.uifont", Page: "appearance", Section: "Window", Label: "Interface font", Keywords: []string{"font", "ui"},
+			Value: s.UIFont, Default: d.UIFont, Options: pj.uiFontOptions(s.UIFont)},
+		{ID: "set.font", Page: "appearance", Section: "Font", Label: "Family", Keywords: []string{"monospace", "typeface"},
+			Value: s.Font, Default: d.Font, Options: pj.fontOptions(s.Font, "")},
+		{ID: "set.size", Page: "appearance", Section: "Font", Label: "Size", Keywords: []string{"zoom", "points"},
+			Value: f(s.FontSize), Default: f(d.FontSize), Min: 6, Max: 48, Step: 0.5, Suffix: "pt"},
+		{ID: "set.spacing", Page: "appearance", Section: "Font", Label: "Line spacing", Description: "The height of a line, in lines.",
+			Value: f(s.LineSpacing), Default: f(d.LineSpacing), Slider: true, Min: 0.8, Max: 2, Step: 0.05, Format: "%.2f×"},
+		{ID: "set.bold", Page: "appearance", Section: "Rendering", Label: "Bold text in bright colors", Description: "As older terminals drew it.",
+			Value: s.BoldBright, Default: d.BoldBright},
+		{ID: "set.italic", Page: "appearance", Section: "Rendering", Label: "Allow italic text", Value: s.Italic, Default: d.Italic},
+		{ID: "set.padding", Page: "appearance", Section: "Panes", Label: "Padding", Description: "Around a terminal's text.",
+			Value: f(s.Padding), Default: f(d.Padding), Min: 0, Max: 32, Step: 1, Suffix: "px"},
+		{ID: "set.gap", Page: "appearance", Section: "Panes", Label: "Gap", Description: "Between split panes, and round them.",
+			Value: f(s.PaneGap), Default: f(d.PaneGap), Min: 2, Max: 32, Step: 1, Suffix: "px"},
+		{ID: "set.marginfollows", Page: "appearance", Section: "Panes", Label: "Margin follows a full-screen program's background",
+			Description: "An editor's colour fills the margin round it, and its pane's frame.", Value: s.MarginFollows, Default: d.MarginFollows},
+		{ID: "set.quietfocus", Page: "appearance", Section: "Panes", Label: "Focused pane: a brighter frame, not the accent",
+			Value: s.QuietFocus, Default: d.QuietFocus},
+		{ID: "set.effects", Page: "appearance", Section: "Effects", Label: "Effects", Keywords: []string{"animation", "glow", "motion"},
+			Description: "A glow round a pane as focus moves to it, a bell's in a pane in the background, and a pulse round a program waiting on you.",
+			Value:       s.Effects, Default: d.Effects, Options: effectLevels, Width: 170},
+		{ID: "set.diminactive", Page: "appearance", Section: "Effects", Label: "Dim inactive panes",
+			Description: "The panes without the keyboard, a little darker.", Value: s.DimInactive, Default: d.DimInactive},
+		{ID: "set.desatinactive", Page: "appearance", Section: "Effects", Label: "Desaturate inactive panes",
+			Description: "And greyer. Each costs a little drawing every frame it changes.", Value: s.DesatInactive, Default: d.DesatInactive},
+		{ID: "set.crossfadetabs", Page: "appearance", Section: "Effects", Label: "Crossfade tabs",
+			Description: "Switching tabs fades from one to the other.", Value: s.CrossfadeTabs, Default: d.CrossfadeTabs},
+		{ID: "set.followreduced", Page: "appearance", Section: "Effects", Label: "Follow the desktop's \"no animations\"",
+			Description: "Motion is turned off, and effects are subtle at most.", Keywords: []string{"reduced motion"},
+			Value: s.FollowReducedMotion, Default: d.FollowReducedMotion},
+
+		// Colours (after the gallery)
+		{ID: "set.contrast", Page: "colours", Section: "Readability", Label: "Minimum contrast",
+			Description: "Lightens or darkens text too close to its background. 1 is off.",
+			Value:       s.MinContrast, Default: d.MinContrast, Slider: true, Min: 1, Max: 7, Step: 0.5, Format: "%.1f:1"},
+		{ID: "set.opacity", Page: "colours", Section: "Readability", Label: "Background opacity", Keywords: []string{"transparency"},
+			Value: f(s.Opacity) * 100, Default: f(d.Opacity) * 100, Slider: true, Min: 30, Max: 100, Step: 5, Format: "%.0f%%"},
+		{ID: "set.frame", Page: "colours", Section: "Window", Label: "Window frame in the scheme's colours",
+			Description: "The title bar and border too, not only the sidebar and panes.", Value: s.FrameColours, Default: d.FrameColours},
+
+		// Terminal
+		{ID: "set.shape", Page: "terminal", Section: "Cursor", Label: "Shape", Description: "Programs may ask for another.",
+			Value: s.CursorShape, Default: d.CursorShape, Width: 170, Options: []zp.Option{
+				{Value: "block", Label: "Block"}, {Value: "underline", Label: "Underline"}, {Value: "bar", Label: "I-beam"}}},
+		{ID: "set.blink", Page: "terminal", Section: "Cursor", Label: "Blinking", Value: s.CursorBlink, Default: d.CursorBlink,
+			Options: []zp.Option{{Value: "program", Label: "As the program asks"}, {Value: "on", Label: "Always"}, {Value: "off", Label: "Never"}}},
+		{ID: "set.scrollback", Page: "terminal", Section: "Scrollback", Label: "Lines kept", Description: "For each terminal (for new terminals).",
+			Value: float64(s.Scrollback), Default: float64(d.Scrollback), Min: 1000, Max: 1000000, Step: 1000, Suffix: "lines", Width: 170},
+		{ID: "set.scrollbar", Page: "terminal", Section: "Scrollback", Label: "Scrollbar", Value: s.ScrollbarAt, Default: d.ScrollbarAt, Width: 170,
+			Options: []zp.Option{{Value: "none", Label: "Hidden"}, {Value: "left", Label: "Left"}, {Value: "right", Label: "Right"}}},
+		{ID: "set.confirm", Page: "terminal", Section: "Pasting", Label: "Confirm pastes of several lines",
+			Description: "A shell may run each line as a command.", Value: s.ConfirmPaste, Default: d.ConfirmPaste},
+		{ID: "set.trim", Page: "terminal", Section: "Pasting", Label: "Drop the last newline",
+			Description: "So a pasted command waits for Enter.", Value: s.TrimPaste, Default: d.TrimPaste},
+
+		// Tabs & Window
+		{ID: "set.tablayout", Page: "window", Section: "Tabs", Label: "Layout", Keywords: []string{"sidebar", "strip", "thumbnails"},
+			Value: s.TabLayout, Default: d.TabLayout, Width: 170,
+			Options: []zp.Option{{Value: "standard", Label: "Along the top"}, {Value: "thumbnails", Label: "Thumbnail sidebar"}}},
+		{ID: "set.compact", Page: "window", Section: "Tabs", Label: "Compact cards", Description: "A small thumbnail, the details beside it.",
+			Value: s.Compact, Default: d.Compact},
+		{ID: "set.groupby", Page: "window", Section: "Tabs", Label: "Group cards by", Description: "Headers show when there's more than one group.",
+			Value: s.GroupBy, Default: d.GroupBy, Options: groupBys, Width: 170},
+		{ID: "set.sidebarw", Page: "window", Section: "Tabs", Label: "Sidebar width",
+			Value: f(s.SidebarWidth), Default: f(d.SidebarWidth), Min: 140, Max: 600, Step: 10, Suffix: "px"},
+		{ID: "set.watchquiet", Page: "window", Section: "Watch a Terminal", Label: "Silence", Keywords: []string{"quiet", "finished"},
+			Description: "Mark a tab when its output stops: a handy \"build finished\" cue. Output in a tab you aren't looking at marks it anyway.",
+			Control: func() *zp.El {
+				return zp.Row(disable(zp.NumberInput(t, "set.quietafter", float64(s.QuietAfter), 1, 3600, 1).Suffix("s"), !s.WatchQuiet),
+					zp.Switch(t, "set.watchquiet", "", s.WatchQuiet)).Gap(10).Align(zp.Center)
+			},
+			Value: quiet(s), Default: quiet(d),
+			Reset: []zp.Event{zp.ValueChanged{ID: "set.quietafter", Value: float64(d.QuietAfter), Final: true}, zp.Toggled{ID: "set.watchquiet", On: d.WatchQuiet}}},
+		{ID: "set.notify", Page: "window", Section: "Watch a Terminal", Label: "Notify when a program needs you, finishes or fails",
+			Description: "Only for tabs you aren't looking at. For programs that say what they're doing (OSC 7501), such as Claude Code.",
+			Value:       s.NotifyStatus, Default: d.NotifyStatus},
+		{ID: "set.tint", Page: "window", Section: "Watch a Terminal", Label: "Tint tabs whose program needs you", Value: s.TintBlocked, Default: d.TintBlocked},
+		{ID: "set.float", Page: "window", Section: "Watch a Terminal", Label: "Move them to the front until answered", Value: s.FloatBlocked, Default: d.FloatBlocked},
+		{ID: "set.toasts", Page: "window", Section: "Notifications", Label: "In the window", Keywords: []string{"toasts", "notifications"},
+			Description: "While it has the keyboard: a tab that needs you, finishes or fails, scripts' notices, and copies. Off: the desktop's notifications instead (copies still show here).",
+			Value:       s.Toasts, Default: d.Toasts, Options: toastCorners, Width: 170},
+		{ID: "set.toastsecs", Page: "window", Section: "Notifications", Label: "Finished ones stay for",
+			Description: "Waiting for you and failed stay until you act. " + keysOf(cmdFocusToasts) + " goes to the newest.",
+			Value:       float64(s.ToastSeconds), Default: float64(d.ToastSeconds), Min: 1, Max: 600, Step: 1, Suffix: "s"},
+		{ID: "set.reopen", Page: "window", Section: "Startup", Label: "Reopen workspaces and tabs", Keywords: []string{"session", "restore"},
+			Description: "Each pane starts a fresh shell where it was.", Value: s.Reopen, Default: d.Reopen},
+		{ID: "set.resume", Page: "window", Section: "Startup", Label: "Start programs again that said how", Keywords: []string{"resume", "claude"},
+			Description: "Claude Code, Codex and OpenCode come back where they were, as can others the rules in resume-rules.json trust. Never as root.",
+			Value:       s.ResumePrograms, Default: d.ResumePrograms, Disabled: !s.Reopen},
+		{ID: "set.confirmclose", Page: "window", Section: "Quitting", Label: "Ask while programs run",
+			Description: "Before quitting, or closing a workspace, with programs running in its terminals.", Value: s.ConfirmClose, Default: d.ConfirmClose},
+	}
 }
 
 // field is a labelled row of a settings page.
@@ -221,47 +347,9 @@ func (pj *jumper) fontOptions(current, inherit string) []zp.Option {
 	return opts
 }
 
-func (pj *jumper) appearancePage() *zp.El {
-	t := pj.theme
-	s := pj.file
-	return zp.Col(
-		pj.section("Window",
-			pj.field("Layout", "Where the toolbar and the sidebar go. With the sidebar hidden, the tabs run along the top either way.",
-				zp.Select(t, "set.winlayout", layoutChoices, s.WindowLayout).W(zp.Px(240))),
-			pj.field("Colours", "The desktop's colour scheme for dialogs, menus and the bars. The sidebar and panes take the terminal scheme's.",
-				zp.Select(t, "set.colours", colourChoices, s.Colours).W(zp.Px(240))),
-			pj.field("Interface font", "", zp.Select(t, "set.uifont", pj.uiFontOptions(s.UIFont), s.UIFont).W(zp.Px(240))),
-		),
-		pj.section("Font",
-			pj.field("Family", "", zp.Select(t, "set.font", pj.fontOptions(s.Font, ""), s.Font).W(zp.Px(240))),
-			pj.field("Size", "", zp.NumberInput(t, "set.size", float64(s.FontSize), 6, 48, 0.5).Suffix("pt")),
-			pj.field("Line spacing", "The height of a line, in lines.", pj.slider("set.spacing", float64(s.LineSpacing), 0.8, 2, 0.05, "%.2f×")),
-		),
-		pj.section("Rendering",
-			pj.field("Bold text in bright colors", "As older terminals drew it.", zp.Switch(t, "set.bold", "", s.BoldBright)),
-			pj.field("Allow italic text", "", zp.Switch(t, "set.italic", "", s.Italic)),
-		),
-		pj.section("Panes",
-			pj.field("Padding", "Around a terminal's text.", zp.NumberInput(t, "set.padding", float64(s.Padding), 0, 32, 1).Suffix("px")),
-			pj.field("Gap", "Between split panes, and round them.", zp.NumberInput(t, "set.gap", float64(s.PaneGap), 2, 32, 1).Suffix("px")),
-			pj.field("Margin follows a full-screen program's background", "An editor's colour fills the margin round it, and its pane's frame.",
-				zp.Switch(t, "set.marginfollows", "", s.MarginFollows)),
-			pj.field("Focused pane: a brighter frame, not the accent", "", zp.Switch(t, "set.quietfocus", "", s.QuietFocus)),
-		),
-		pj.section("Effects",
-			pj.field("Effects", "A glow round a pane as focus moves to it, a bell's in a pane in the background, and a pulse round a program waiting on you.", zp.Select(t, "set.effects", effectLevels, s.Effects).W(zp.Px(170))),
-			pj.field("Dim inactive panes", "The panes without the keyboard, a little darker.", zp.Switch(t, "set.diminactive", "", s.DimInactive)),
-			pj.field("Desaturate inactive panes", "And greyer. Each costs a little drawing every frame it changes.", zp.Switch(t, "set.desatinactive", "", s.DesatInactive)),
-			pj.field("Crossfade tabs", "Switching tabs fades from one to the other.", zp.Switch(t, "set.crossfadetabs", "", s.CrossfadeTabs)),
-			pj.field("Follow the desktop's \"no animations\"", "Motion is turned off, and effects are subtle at most.",
-				zp.Switch(t, "set.followreduced", "", s.FollowReducedMotion)),
-		),
-	)
-}
-
-// coloursPage is the scheme gallery, each scheme a card in its own
-// colours (filtered as you type), and readability.
-func (pj *jumper) coloursPage() *zp.El {
+// schemeGallery is the Colours page's own content: the scheme gallery,
+// each scheme a card in its own colours (filtered as you type).
+func (pj *jumper) schemeGallery() *zp.El {
 	t := pj.theme
 	s := pj.file
 	p := &pj.prefs
@@ -302,15 +390,6 @@ func (pj *jumper) coloursPage() *zp.El {
 				Size(t.FontSize-1).Fg(t.TextDim).Grow(1).Shrink(1).MinW(zp.Px(0)),
 			pj.iconTextButton("set.import", iconImport, "Import…").Tooltip("Import a Ghostty theme or a Konsole colour scheme"),
 		).Gap(12).Align(zp.Center).Margin(8, 0, 0, 0),
-		pj.section("Readability",
-			pj.field("Minimum contrast", "Lightens or darkens text too close to its background. 1 is off.",
-				pj.slider("set.contrast", s.MinContrast, 1, 7, 0.5, "%.1f:1")),
-			pj.field("Background opacity", "", pj.slider("set.opacity", float64(s.Opacity)*100, 30, 100, 5, "%.0f%%")),
-		),
-		pj.section("Window",
-			pj.field("Window frame in the scheme's colours", "The title bar and border too, not only the sidebar and panes.",
-				zp.Switch(t, "set.frame", "", s.FrameColours)),
-		),
 	)
 }
 
@@ -410,32 +489,6 @@ func (pj *jumper) galleryScheme(name string) zp.ColorScheme {
 	return cs
 }
 
-func (pj *jumper) terminalPage() *zp.El {
-	t := pj.theme
-	s := pj.file
-	return zp.Col(
-		pj.section("Cursor",
-			pj.field("Shape", "Programs may ask for another.", zp.Select(t, "set.shape", []zp.Option{
-				{Value: "block", Label: "Block"}, {Value: "underline", Label: "Underline"}, {Value: "bar", Label: "I-beam"},
-			}, s.CursorShape).W(zp.Px(170))),
-			pj.field("Blinking", "", zp.Select(t, "set.blink", []zp.Option{
-				{Value: "program", Label: "As the program asks"}, {Value: "on", Label: "Always"}, {Value: "off", Label: "Never"},
-			}, s.CursorBlink)),
-		),
-		pj.section("Scrollback",
-			pj.field("Lines kept", "For each terminal (for new terminals).",
-				zp.NumberInput(t, "set.scrollback", float64(s.Scrollback), 1000, 1000000, 1000).Suffix("lines").W(zp.Px(170))),
-			pj.field("Scrollbar", "", zp.Select(t, "set.scrollbar", []zp.Option{
-				{Value: "none", Label: "Hidden"}, {Value: "left", Label: "Left"}, {Value: "right", Label: "Right"},
-			}, s.ScrollbarAt).W(zp.Px(170))),
-		),
-		pj.section("Pasting",
-			pj.field("Confirm pastes of several lines", "A shell may run each line as a command.", zp.Switch(t, "set.confirm", "", s.ConfirmPaste)),
-			pj.field("Drop the last newline", "So a pasted command waits for Enter.", zp.Switch(t, "set.trim", "", s.TrimPaste)),
-		),
-	)
-}
-
 // rexScriptsSection is Settings › Servers' client scripts.
 func (pj *jumper) rexScriptsSection() *zp.El {
 	t := pj.theme
@@ -446,49 +499,6 @@ func (pj *jumper) rexScriptsSection() *zp.El {
 				zp.TextInput(t, "set.rexscripts", s.RexScripts).Placeholder("~/.config/puddle-jumper/rex.lua").W(zp.Px(200)),
 				zp.Button(t, "set.rexscripts.send", "Send Now").Tooltip("Send it to every Rex session now"),
 			).Gap(6).Align(zp.Center)),
-	)
-}
-
-// windowPage is Tabs & Window: the tab layout and cards, startup and
-// quitting.
-func (pj *jumper) windowPage() *zp.El {
-	t := pj.theme
-	s := pj.file
-	return zp.Col(
-		pj.section("Tabs",
-			pj.field("Layout", "", zp.Select(t, "set.tablayout", []zp.Option{
-				{Value: "standard", Label: "Along the top"}, {Value: "thumbnails", Label: "Thumbnail sidebar"},
-			}, s.TabLayout).W(zp.Px(170))),
-			pj.field("Compact cards", "A small thumbnail, the details beside it.", zp.Switch(t, "set.compact", "", s.Compact)),
-			pj.field("Group cards by", "Headers show when there's more than one group.", zp.Select(t, "set.groupby", groupBys, s.GroupBy).W(zp.Px(170))),
-			pj.field("Sidebar width", "", zp.NumberInput(t, "set.sidebarw", float64(s.SidebarWidth), 140, 600, 10).Suffix("px")),
-		),
-		pj.section("Watch a Terminal",
-			pj.field("Silence", "Mark a tab when its output stops: a handy \"build finished\" cue. Output in a tab you aren't looking at marks it anyway.",
-				zp.Row(disable(zp.NumberInput(t, "set.quietafter", float64(s.QuietAfter), 1, 3600, 1).Suffix("s"), !s.WatchQuiet),
-					zp.Switch(t, "set.watchquiet", "", s.WatchQuiet)).Gap(10).Align(zp.Center)),
-			pj.field("Notify when a program needs you, finishes or fails", "Only for tabs you aren't looking at.",
-				zp.Switch(t, "set.notify", "", s.NotifyStatus)),
-			pj.field("Tint tabs whose program needs you", "", zp.Switch(t, "set.tint", "", s.TintBlocked)),
-			pj.field("Move them to the front until answered", "", zp.Switch(t, "set.float", "", s.FloatBlocked)),
-			zp.Text("For programs that say what they're doing (OSC 7501), such as Claude Code.").
-				Size(t.FontSize-1).Fg(t.TextDim),
-		),
-		pj.section("Notifications",
-			pj.field("In the window", "While it has the keyboard: a tab that needs you, finishes or fails, scripts' notices, and copies. Off: the desktop's notifications instead (copies still show here).",
-				zp.Select(t, "set.toasts", toastCorners, s.Toasts).W(zp.Px(170))),
-			pj.field("Finished ones stay for", "Waiting for you and failed stay until you act. "+keysOf(cmdFocusToasts)+" goes to the newest.",
-				zp.NumberInput(t, "set.toastsecs", float64(s.ToastSeconds), 1, 600, 1).Suffix("s")),
-		),
-		pj.section("Startup",
-			pj.field("Reopen workspaces and tabs", "Each pane starts a fresh shell where it was.", zp.Switch(t, "set.reopen", "", s.Reopen)),
-			pj.field("Start programs again that said how", "Claude Code, Codex and OpenCode come back where they were, as can others the rules in resume-rules.json trust. Never as root.",
-				disable(zp.Switch(t, "set.resume", "", s.ResumePrograms), !s.Reopen)),
-		),
-		pj.section("Quitting",
-			pj.field("Ask while programs run", "Before quitting, or closing a workspace, with programs running in its terminals.",
-				zp.Switch(t, "set.confirmclose", "", s.ConfirmClose)),
-		),
 	)
 }
 
@@ -556,6 +566,21 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 	if p.open && pj.serversEvent(ev) {
 		return true
 	}
+	if p.open {
+		page := p.st.Page
+		if r, ok := p.st.Event(ev, pj.prefsSettings()); ok {
+			for _, c := range r.Changes {
+				pj.prefsEvent(c)
+			}
+			if r.Focus != "" {
+				pj.focusTo = r.Focus
+			}
+			if p.st.Page != page && p.st.Page == "servers" {
+				pj.checkLocal()
+			}
+			return true
+		}
+	}
 	edit := func(f func(pr *Profile)) {
 		pj.change(func(s *Settings) {
 			if i := s.profileIndex(p.profile); i >= 0 {
@@ -619,11 +644,6 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 		}
 	case zp.Selected:
 		switch e.ID {
-		case "set.page":
-			p.page = e.Value
-			if p.page == "servers" {
-				pj.checkLocal()
-			}
 		case "set.profile":
 			p.profile = e.Value
 		case "set.font":
