@@ -19,6 +19,7 @@ func TestRexSession(t *testing.T) {
 	w := &workspace{id: "w", name: "W"}
 	pj.spaces = []*workspace{w}
 	other, err := rex.Dial(context.Background(), ep, rex.Options{Name: "other"})
+	pj.theme = &zp.DarkTheme
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,17 +60,37 @@ func TestRexSession(t *testing.T) {
 		t.Fatalf("ratio %v", r)
 	}
 
+	// Dragging the divider moves the server's; the split keeps its pane
+	// (its ID) through the views that follow.
+	split := one.root
+	if _, err := other.Call(context.Background(), "session.attach", rex.Object{"session_id": s.id}); err != nil {
+		t.Fatal(err)
+	}
+	pj.handle(zp.SplitChanged{ID: split.id, Ratio: 0.3})
+	pump(t, pj, "the server's ratio", func() bool { return serverRatio(t, other, s.id, one.rexWindow) == float64(float32(0.3)) })
+	s.fetchView()
+	pump(t, pj, "a view", func() bool { return !s.viewing })
+	if one.root != split || split.ratio != 0.3 {
+		t.Fatalf("split replaced (%v), ratio %v", one.root != split, split.ratio)
+	}
+
 	// A new window: a tab, made the server's active one and shown.
 	s.newWindow()
 	pump(t, pj, "the second window", func() bool { return len(w.tabs) == 2 && w.active == 1 })
 	two := w.tabs[1]
 
 	// Another client renames a window and focuses the first.
-	other.Call(context.Background(), "session.attach", rex.Object{"session_id": s.id})
 	other.Call(context.Background(), "session.set_window_label", rex.Object{"session_id": s.id, "window_id": two.rexWindow, "label": "renamed"})
 	pump(t, pj, "the rename", func() bool { return two.name == "renamed" })
 	other.Call(context.Background(), "session.focus_window", rex.Object{"session_id": s.id, "window_id": one.rexWindow})
 	pump(t, pj, "the first window shown", func() bool { return w.active == 0 })
+
+	// Focus from elsewhere switches to the tab's workspace.
+	elsewhere := &workspace{id: "w2", name: "Elsewhere"}
+	pj.spaces = append(pj.spaces, elsewhere)
+	pj.switchTo(1)
+	other.Call(context.Background(), "session.focus_window", rex.Object{"session_id": s.id, "window_id": two.rexWindow})
+	pump(t, pj, "the workspace switched", func() bool { return pj.cur == 0 && w.active == 1 })
 
 	// Closing a pane, then a window (not the last).
 	s.closePane(one, one.root.b)
@@ -120,4 +141,23 @@ func TestRexSessionExit(t *testing.T) {
 	pump(t, pj, "the window", func() bool { return len(w.tabs) == 1 && w.tabs[0].root != nil })
 	run(w.tabs[0].root.term, "sleep 0.5; exit")
 	pump(t, pj, "the session ended", func() bool { return len(w.tabs) == 0 && len(pj.rex) == 0 })
+}
+
+// serverRatio is the ratio of a window's top split, as the server has it.
+func serverRatio(t *testing.T, c *rex.Conn, session, window string) float64 {
+	v, err := c.Call(context.Background(), "session.view", rex.Object{"session_id": session})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, _ := v["windows"].([]any)
+	for _, wv := range ws {
+		w, _ := wv.(map[string]any)
+		if w["window_id"] != window {
+			continue
+		}
+		sp, _ := tiledLayout(w)["split"].(map[string]any)
+		r, _ := sp["ratio"].(float64)
+		return float64(float32(r))
+	}
+	return 0
 }

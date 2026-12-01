@@ -17,6 +17,7 @@ type remoteSession interface {
 	// so its other clients see the same.
 	selectWindow(t *tab)
 	selectPane(p *pane)
+	splitMoved(t *tab, split *pane) // its divider dragged (the app's splits only)
 	// split splits p, the new pane right of it (across) or below.
 	split(p *pane, across bool)
 	// closePane closes p, and closeTab the whole of t: ending what the

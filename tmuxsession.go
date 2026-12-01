@@ -800,6 +800,8 @@ func (s *tmuxSession) renameWindow(t *tab, name string) {
 	}
 }
 
+func (s *tmuxSession) splitMoved(*tab, *pane) {} // tmux's dividers are its own (tmuxDragEvent)
+
 func (s *tmuxSession) selectPane(p *pane) {
 	s.command("select-pane -t "+tmux.Pane(p.tmuxPane), nil)
 }

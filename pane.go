@@ -23,6 +23,7 @@ type pane struct {
 	inTmux    bool       // a tmux pane
 	rexBlock  string     // its Rex block, in a Rex tab
 	inRex     bool       // a Rex pane
+	rexSplit  string     // a Rex split's split_id
 	tmuxSize  [2]int     // its cells, as tmux last laid it out
 	tmuxGen   int        // its resizes, for redrawing once they settle
 	tmuxExtra [2]float32 // room past its cells and frame, drawn as its terminal's margin

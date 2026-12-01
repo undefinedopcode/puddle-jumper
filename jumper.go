@@ -618,8 +618,11 @@ func (pj *jumper) handle(ev zp.Event) {
 	case zp.TerminalPaste:
 		pj.paste = &pendingPaste{pane: e.ID, text: e.Text}
 	case zp.SplitChanged:
-		if _, _, p := pj.paneOf(e.ID); p != nil {
+		if _, t, p := pj.paneOf(e.ID); p != nil {
 			p.ratio = e.Ratio
+			if t.remote != nil {
+				t.remote.splitMoved(t, p)
+			}
 		}
 	case zp.TerminalTitle:
 		if _, _, p := pj.paneOf(e.ID); p != nil {

@@ -51,8 +51,12 @@ type rexSession struct {
 	active    string  // the server's active window, as last seen
 	attached  bool
 	ended     bool
-	viewing   bool // a view asked for
-	viewAgain bool // and another after it
+	viewing   bool                 // a view asked for
+	viewAgain bool                 // and another after it
+	splits    map[string]*pane     // by split_id, kept from view to view (a drag goes on)
+	dragged   map[string]time.Time // splits this client resized, and when
+	resizing  map[string]bool      // a resize waiting to go
+	focusing  int                  // focus asked for and not answered: views until then are stale
 }
 
 type rexWindow struct {
@@ -82,7 +86,8 @@ func (pj *jumper) attachRexIn(ws *workspace, addr, session string) error {
 		}
 	}
 	s := &rexSession{pj: pj, addr: addr, id: session, ws: ws, profile: pj.settings.DefaultProfile,
-		windows: map[string]*rexWindow{}, panes: map[string]*pane{}, streams: map[string]*rex.Stream{}, revision: -1}
+		windows: map[string]*rexWindow{}, panes: map[string]*pane{}, streams: map[string]*rex.Stream{}, revision: -1,
+		splits: map[string]*pane{}, dragged: map[string]time.Time{}, resizing: map[string]bool{}}
 	if ep.Socket == "" {
 		s.host = hostOfAddress(addr)
 	}
@@ -256,6 +261,7 @@ func (s *rexSession) applyView(v map[string]any) {
 	wins, _ := v["windows"].([]any)
 	seen := map[string]bool{}
 	blocks := map[string]bool{}
+	splits := map[string]bool{}
 	var order []*tab
 	for _, wv := range wins {
 		w, _ := wv.(map[string]any)
@@ -278,8 +284,9 @@ func (s *rexSession) applyView(v map[string]any) {
 		}
 		t := rw.tab
 		focus := t.focus
-		t.root = s.tree(layout, nil, blocks)
-		if fb, _ := w["focused_block_id"].(string); fb != "" && s.panes[fb] != nil {
+		t.root = s.tree(layout, nil, blocks, splits)
+		// The server's focus, unless this client's asked for its own since.
+		if fb, _ := w["focused_block_id"].(string); fb != "" && s.panes[fb] != nil && s.focusing == 0 {
 			focus = s.panes[fb]
 		}
 		if focus == nil || t.root.find(focus.id) == nil {
@@ -303,8 +310,14 @@ func (s *rexSession) applyView(v map[string]any) {
 			s.dropPane(b, p)
 		}
 	}
+	for id := range s.splits {
+		if !splits[id] {
+			delete(s.splits, id)
+			delete(s.dragged, id)
+		}
+	}
 	s.placeTabs(order)
-	if a, _ := v["active_window_id"].(string); a != "" && a != s.active {
+	if a, _ := v["active_window_id"].(string); a != "" && a != s.active && s.focusing == 0 {
 		s.active = a
 		if rw := s.windows[a]; rw != nil {
 			s.activate(rw.tab)
@@ -387,26 +400,30 @@ func (s *rexSession) placeTabs(order []*tab) {
 	}
 }
 
-// activate shows t, the server's active window (in its workspace, if
-// that isn't the one shown).
+// activate shows t, the server's active window, switching to its
+// workspace: another client or a script chose it. The window asks for
+// attention if it isn't the active one (it can't raise itself).
 func (s *rexSession) activate(t *tab) {
-	i := slices.Index(s.ws.tabs, t)
-	if i < 0 {
+	w, i := s.pj.tabOf(t.id)
+	if w == nil {
 		return
 	}
-	if s.ws == s.pj.space() {
-		if s.ws.active != i {
-			s.ws.active = i
-			t.unseen = false
-			s.pj.focus(t, t.focus)
-		}
-	} else {
-		s.ws.active = i
+	if w.active == i && w == s.pj.space() {
+		return
+	}
+	if w != s.pj.space() {
+		s.pj.switchTo(slices.Index(s.pj.spaces, w))
+	}
+	w.active = i
+	t.unseen = false
+	s.pj.focus(t, t.focus)
+	if s.pj.win != nil && !s.pj.winFocused {
+		s.pj.win.RequestAttention()
 	}
 }
 
 // tree is a layout as the app's binary splits, the blocks in it noted.
-func (s *rexSession) tree(l map[string]any, parent *pane, blocks map[string]bool) *pane {
+func (s *rexSession) tree(l map[string]any, parent *pane, blocks, splits map[string]bool) *pane {
 	if b, _ := l["block_id"].(string); b != "" {
 		blocks[b] = true
 		p := s.paneFor(b)
@@ -420,7 +437,7 @@ func (s *rexSession) tree(l map[string]any, parent *pane, blocks map[string]bool
 		// Not a split we know: the first block in it, if any.
 		for _, k := range []string{"before", "after"} {
 			if kid, _ := sp[k].(map[string]any); kid != nil {
-				return s.tree(kid, parent, blocks)
+				return s.tree(kid, parent, blocks, splits)
 			}
 		}
 		return s.blank(parent)
@@ -429,9 +446,24 @@ func (s *rexSession) tree(l map[string]any, parent *pane, blocks map[string]bool
 	if ratio <= 0 || ratio >= 1 {
 		ratio = 0.5
 	}
-	n := &pane{id: s.pj.id("split"), vertical: sp["direction"] == "vertical", ratio: float32(ratio), parent: parent}
-	n.a = s.tree(before, n, blocks)
-	n.b = s.tree(after, n, blocks)
+	// The same split keeps its pane (and its ID, which a drag holds on to).
+	id, _ := sp["split_id"].(string)
+	n := s.splits[id]
+	if n == nil || id == "" {
+		n = &pane{id: s.pj.id("split"), rexSplit: id}
+		if id != "" {
+			s.splits[id] = n
+		}
+	}
+	splits[id] = true
+	n.parent, n.vertical = parent, sp["direction"] == "vertical"
+	// A split being dragged here keeps the drag's ratio: views from
+	// before it would pull it back.
+	if at, ok := s.dragged[id]; !ok || time.Since(at) > time.Second {
+		n.ratio = float32(ratio)
+	}
+	n.a = s.tree(before, n, blocks, splits)
+	n.b = s.tree(after, n, blocks, splits)
 	return n
 }
 
@@ -587,14 +619,60 @@ func (s *rexSession) newWindow() {
 func (s *rexSession) selectWindow(t *tab) {
 	if w := s.windowOf(t); w != "" && w != s.active {
 		s.active = w
-		s.call("session.focus_window", rex.Object{"window_id": w})
+		s.focus("session.focus_window", rex.Object{"window_id": w})
 	}
 }
 
 func (s *rexSession) selectPane(p *pane) {
 	if p.rexBlock != "" {
-		s.call("session.focus_block", rex.Object{"block_id": p.rexBlock})
+		s.focus("session.focus_block", rex.Object{"block_id": p.rexBlock})
 	}
+}
+
+// focus asks for a focus change; until it's answered, the focus in views
+// is older than it and isn't followed.
+func (s *rexSession) focus(method string, payload rex.Object) {
+	if s.conn == nil || s.ended {
+		return
+	}
+	s.focusing++
+	payload["session_id"] = s.id
+	s.conn.Go(method, payload, func(rex.Object, error) {
+		s.pj.post(func() {
+			if s.focusing--; s.focusing == 0 {
+				s.fetchView() // the server's focus, as it now is
+			}
+		})
+	})
+}
+
+// splitMoved sends a divider's new place, once a drag settles a little.
+func (s *rexSession) splitMoved(t *tab, n *pane) {
+	id := n.rexSplit
+	if id == "" || n.a == nil || n.b == nil {
+		return
+	}
+	s.dragged[id] = time.Now()
+	if s.resizing[id] {
+		return
+	}
+	s.resizing[id] = true
+	time.AfterFunc(60*time.Millisecond, func() {
+		s.pj.post(func() {
+			delete(s.resizing, id)
+			if s.splits[id] != n || s.ended {
+				return
+			}
+			before, after := n.a.leaves(), n.b.leaves()
+			dir := "horizontal"
+			if n.vertical {
+				dir = "vertical"
+			}
+			s.dragged[id] = time.Now()
+			s.call("session.resize_pane", rex.Object{"before_block_id": before[len(before)-1].rexBlock,
+				"after_block_id": after[0].rexBlock, "direction": dir, "ratio": float64(max(0.05, min(n.ratio, 0.95)))})
+		})
+	})
 }
 
 func (s *rexSession) split(p *pane, across bool) {
