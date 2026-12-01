@@ -124,7 +124,7 @@ func TestPolishSettings(t *testing.T) {
 	if !s.DimInactive || s.DesatInactive || !s.CrossfadeTabs {
 		t.Fatalf("defaults %v %v %v", s.DimInactive, s.DesatInactive, s.CrossfadeTabs)
 	}
-	if pj.crossfadeTabs() != 120*time.Millisecond {
+	if pj.crossfadeTabs() != 200*time.Millisecond {
 		t.Fatal(pj.crossfadeTabs())
 	}
 	pj.settings.Effects = "off"

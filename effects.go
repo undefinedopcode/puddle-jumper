@@ -131,7 +131,7 @@ func (pj *jumper) crossfadeTabs() time.Duration {
 	if !pj.settings.CrossfadeTabs || pj.settings.Effects == "off" {
 		return 0
 	}
-	return 120 * time.Millisecond
+	return 200 * time.Millisecond
 }
 
 // glowRoom is the space round a pane the focus glow reaches into.
