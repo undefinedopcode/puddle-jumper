@@ -229,19 +229,19 @@ func (s *rexSession) connect(ep client.Endpoint) {
 		}
 		s.attachedTo(c, id, view)
 	})
-	go s.events(c)
+	go s.events(c, id)
 }
 
 // events hands the server's events to the app's goroutine, until the
 // connection ends.
-func (s *rexSession) events(c *rex.Conn) {
+func (s *rexSession) events(c *rex.Conn, id string) {
 	for e := range c.Events() {
 		outer, _ := e["payload"].(map[string]any)
 		kind, _ := outer["type"].(string)
 		body, _ := outer["payload"].(map[string]any)
 		switch kind {
 		case "session_event":
-			if body["session_id"] != s.id {
+			if body["session_id"] != id {
 				continue
 			}
 			ev, _ := body["event"].(map[string]any)

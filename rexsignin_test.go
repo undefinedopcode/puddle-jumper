@@ -1,8 +1,13 @@
 package main
 
 import (
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
@@ -14,6 +19,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -56,12 +62,14 @@ func testAgent(t *testing.T, comment string) string {
 
 // A server on TCP that takes the given SSH key; it gives its address.
 func sshServer(t *testing.T, keyLine string) string {
-	return tcpServer(t, keyLine, true)
+	me, _ := user.Current()
+	return tcpServer(t, keyLine, `{"version": 1, "accounts": {"`+me.Username+`": {"principals": []}}}`)
 }
 
-// tcpServer is a server on loopback TCP; with policy, only the account's
-// own keys may connect (else anyone on loopback, anonymous).
-func tcpServer(t *testing.T, keyLine string, policy bool) string {
+// tcpServer is a server on loopback TCP. With an accounts policy, only
+// whom it names (and the account's own keys) may connect; without,
+// anyone on loopback, as anonymous. extra are more flags.
+func tcpServer(t *testing.T, keyLine, policy string, extra ...string) string {
 	t.Helper()
 	bin := testAtlantis(t)
 	l, _ := net.Listen("tcp", "127.0.0.1:0")
@@ -73,15 +81,15 @@ func tcpServer(t *testing.T, keyLine string, policy bool) string {
 	// Loopback callers are let in as anonymous unless the accounts file
 	// leaves them out: this one has only the account's own keys.
 	accounts := filepath.Join(d, "accounts.jsonc")
-	if policy {
-		me, _ := user.Current()
-		os.WriteFile(accounts, []byte(`{"version": 1, "accounts": {"`+me.Username+`": {"principals": []}}}`), 0o600)
+	if policy != "" {
+		os.WriteFile(accounts, []byte(policy), 0o600)
 	}
 	args := []string{"serve", "-socket", filepath.Join(d, "s"), "-listen", fmt.Sprintf("127.0.0.1:%d", port),
 		"-authorized-keys", keys, "-shell", "/bin/sh", "-state-dir", filepath.Join(d, "state"), "-config", filepath.Join(d, "init.lua")}
-	if policy { // given, the file must be there
+	if policy != "" { // given, the file must be there
 		args = append(args, "-accounts", accounts)
 	}
+	args = append(args, extra...)
 	cmd := exec.Command(bin, args...)
 	cmd.Env = append(os.Environ(), "XDG_CONFIG_HOME="+d, "XDG_STATE_HOME="+d)
 	if err := cmd.Start(); err != nil {
@@ -173,7 +181,7 @@ func TestRexSignIn(t *testing.T) {
 // the server's sign-in command prints the header it lets through.
 func TestRexProxySignIn(t *testing.T) {
 	home(t)
-	backend, _ := url.Parse(tcpServer(t, "", false))
+	backend, _ := url.Parse(tcpServer(t, "", ""))
 	rp := httputil.NewSingleHostReverseProxy(backend)
 	gate := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -215,5 +223,158 @@ func TestRexProxySignIn(t *testing.T) {
 	ep, _ := rex.ParseAddress(gate.URL)
 	if !pj.rexSignIns.signedIn(ep) {
 		t.Fatal("the headers weren't kept")
+	}
+}
+
+// testIdP is an identity provider: discovery, keys, an authorization
+// endpoint that signs alice in at once, a token endpoint (PKCE checked,
+// refresh tokens renewing).
+type testIdP struct {
+	*httptest.Server
+	key       *ecdsa.PrivateKey
+	mu        sync.Mutex
+	challenge string
+	refreshes int
+}
+
+func newTestIdP(t *testing.T) *testIdP {
+	p := &testIdP{}
+	p.key, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	b64 := base64.RawURLEncoding
+	p.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		iss := p.URL
+		switch r.URL.Path {
+		case "/.well-known/openid-configuration":
+			json.NewEncoder(w).Encode(map[string]any{"issuer": iss, "authorization_endpoint": iss + "/authorize",
+				"token_endpoint": iss + "/token", "jwks_uri": iss + "/jwks"})
+		case "/jwks":
+			json.NewEncoder(w).Encode(map[string]any{"keys": []any{map[string]any{"kty": "EC", "crv": "P-256", "kid": "k1", "alg": "ES256",
+				"x": b64.EncodeToString(p.key.X.FillBytes(make([]byte, 32))), "y": b64.EncodeToString(p.key.Y.FillBytes(make([]byte, 32)))}}})
+		case "/authorize":
+			q := r.URL.Query()
+			p.mu.Lock()
+			p.challenge = q.Get("code_challenge")
+			p.mu.Unlock()
+			back, _ := url.Parse(q.Get("redirect_uri"))
+			back.RawQuery = url.Values{"code": {"the-code"}, "state": {q.Get("state")}}.Encode()
+			http.Redirect(w, r, back.String(), http.StatusFound)
+		case "/token":
+			r.ParseForm()
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			if r.Form.Get("grant_type") == "refresh_token" {
+				if r.Form.Get("refresh_token") != "refresh-1" {
+					w.WriteHeader(400)
+					return
+				}
+				p.refreshes++
+			} else if sum := sha256.Sum256([]byte(r.Form.Get("code_verifier"))); b64.EncodeToString(sum[:]) != p.challenge {
+				w.WriteHeader(400)
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]any{"id_token": p.token("alice@example.com"), "refresh_token": "refresh-1"})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(p.Close)
+	return p
+}
+
+func (p *testIdP) token(email string) string {
+	b64 := base64.RawURLEncoding
+	head, _ := json.Marshal(map[string]any{"alg": "ES256", "kid": "k1"})
+	body, _ := json.Marshal(map[string]any{"iss": p.URL, "aud": "app", "sub": "sub-" + email, "email": email,
+		"exp": time.Now().Add(time.Hour).Unix()})
+	signed := b64.EncodeToString(head) + "." + b64.EncodeToString(body)
+	d := sha256.Sum256([]byte(signed))
+	r, s, _ := ecdsa.Sign(rand.Reader, p.key, d[:])
+	return signed + "." + b64.EncodeToString(append(r.FillBytes(make([]byte, 32)), s.FillBytes(make([]byte, 32))...))
+}
+
+// followBrowser is a browser that follows the sign-in's redirects.
+func followBrowser(opened *int) func(string) error {
+	return func(u string) error {
+		*opened++
+		go func() {
+			if resp, err := http.Get(u); err == nil {
+				resp.Body.Close()
+			}
+		}()
+		return nil
+	}
+}
+
+// A server that takes OIDC (and SSH keys, none of which may): signed in in
+// the browser, the refresh token kept in the keychain; the next run renews
+// with it without the browser; Sign Out drops it.
+func TestRexOIDCSignIn(t *testing.T) {
+	home(t)
+	t.Setenv("SSH_AUTH_SOCK", "") // no keys: on to OIDC
+	idp := newTestIdP(t)
+	cfg := filepath.Join(t.TempDir(), "oidc.jsonc")
+	os.WriteFile(cfg, []byte(`{"version": 1, "issuers": [{"issuer": "`+idp.URL+`", "client_id": "app", "jwks_url": "`+idp.URL+`/jwks"}]}`), 0o600)
+	me, _ := user.Current()
+	addr := tcpServer(t, "", `{"version": 1, "accounts": {"`+me.Username+`": {"principals": ["oidc:alice@example.com"]}}}`, "-oidc", cfg)
+	keys := &memKeychain{}
+	pj := testJumper(t)
+	pj.theme = &zp.DarkTheme
+	pj.posts = make(chan func(), 256)
+	pj.keychain = keys
+	opened := 0
+	pj.browser = followBrowser(&opened)
+	w := &workspace{id: "w", name: "W"}
+	pj.spaces = []*workspace{w}
+	if err := pj.attachRex(addr, ""); err != nil {
+		t.Fatal(err)
+	}
+	pump(t, pj, "attached", func() bool { return len(pj.rex) == 1 && pj.rex[0].principal != nil || len(pj.rex) == 0 })
+	if len(pj.rex) == 0 {
+		t.Fatal("the session ended")
+	}
+	s := pj.rex[0]
+	if opened != 1 || s.principal["kind"] != "oidc" || s.principal["email"] != "alice@example.com" {
+		t.Fatalf("opened %d, principal %v", opened, s.principal)
+	}
+	ep, _ := rex.ParseAddress(addr)
+	if iss, refresh, _ := keys.read(oidcKey(ep)); iss != idp.URL || refresh != "refresh-1" {
+		t.Fatalf("keychain %q %q", iss, refresh)
+	}
+	pj.show(0)
+	m := pj.serversMenu(func(id, label string, run func()) zp.MenuBarItem { return zp.MenuBarItem{ID: id, Label: label} })
+	var how string
+	for _, it := range m.Items {
+		if it.ID == "srv.how" {
+			how = it.Label
+		}
+	}
+	if !strings.Contains(how, "OIDC, 127.0.0.1") || !strings.Contains(how, "renewed by itself") {
+		t.Fatalf("how %q", how)
+	}
+
+	// The next run: renewed with the keychain's, no browser.
+	pj2 := testJumper(t)
+	pj2.theme = &zp.DarkTheme
+	pj2.posts = make(chan func(), 256)
+	pj2.keychain = keys
+	pj2.browser = func(string) error { t.Error("the browser opened"); return nil }
+	pj2.spaces = []*workspace{{id: "w", name: "W"}}
+	pj2.chooseRexSession(addr, "")
+	pump(t, pj2, "the sessions", func() bool { return pj2.rexConnect.stage != "connecting" })
+	if d := pj2.rexConnect; d.stage != "pick" || idp.refreshes != 1 {
+		t.Fatalf("stage %s: %s (refreshes %d)", d.stage, d.err, idp.refreshes)
+	}
+
+	// Signed out: the keychain's forgotten too.
+	pj.signOut(s)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, refresh, _ := keys.read(oidcKey(ep)); refresh == "" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("still in the keychain")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

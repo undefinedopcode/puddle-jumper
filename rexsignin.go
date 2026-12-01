@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"strings"
@@ -29,6 +30,11 @@ import (
 //     login command (or $PUDDLEJUMPER_CERT_LOGIN_COMMAND) gets a new one
 //     and they're tried again, once; without one, the error says what the
 //     certificates on disk show.
+//   - With OIDC: in the browser, with the identity provider the server
+//     names (PKCE, a loopback redirect); the ID token goes on connections,
+//     and the refresh token renews it without the browser, kept in the
+//     keychain for the next run (rexkeychain.go). A server that takes
+//     both is tried with SSH first (no browser), then OIDC.
 //
 // A sign-in is kept for the app's run, per server, and used by every
 // connection to it (a session's, the session picker's). The Servers menu
@@ -47,6 +53,14 @@ type rexSignIn struct {
 	with    string      // what signed in: a key, a certificate
 	expires time.Time   // when the token runs out (zero: unknown)
 	cert    bool        // with a certificate (a new one's needed after)
+
+	// OIDC's.
+	idToken    string
+	refresh    string // renews it without the browser
+	issuer     string
+	who        string    // whom the ID token names
+	idExpires  time.Time // when the ID token runs out
+	keychained bool      // the refresh token was looked for in the keychain
 }
 
 // rexSignIns are the app's sign-ins, by server; connections use them
@@ -79,7 +93,14 @@ func (r *rexSignIns) get(ep client.Endpoint) *rexSignIn {
 	if in != nil && in.token != "" && !in.expires.IsZero() && time.Now().After(in.expires) {
 		in.token = "" // run out: signed in again when refused
 	}
-	return in
+	if in != nil && in.idToken != "" && time.Now().After(in.idExpires.Add(-30*time.Second)) {
+		in.idToken = "" // renewed (with the refresh token) when refused
+	}
+	if in == nil {
+		return nil
+	}
+	cp := *in
+	return &cp
 }
 
 func (r *rexSignIns) update(ep client.Endpoint, f func(in *rexSignIn)) {
@@ -106,7 +127,7 @@ func (r *rexSignIns) forget(ep client.Endpoint) {
 // signedIn reports whether the app has a sign-in to the server.
 func (r *rexSignIns) signedIn(ep client.Endpoint) bool {
 	in := r.get(ep)
-	return in != nil && (in.token != "" || len(in.header) > 0)
+	return in != nil && (in.token != "" || len(in.header) > 0 || in.idToken != "" || in.refresh != "")
 }
 
 // header is what a connection to the server carries.
@@ -115,11 +136,13 @@ func (in *rexSignIn) headers() http.Header {
 		return nil
 	}
 	h := in.header.Clone()
-	if in.token != "" && (h == nil || h.Get("Authorization") == "") {
-		if h == nil {
-			h = http.Header{}
+	for _, t := range []string{in.idToken, in.token} {
+		if t != "" && (h == nil || h.Get("Authorization") == "") {
+			if h == nil {
+				h = http.Header{}
+			}
+			h.Set("Authorization", "Bearer "+t)
 		}
-		h.Set("Authorization", "Bearer "+in.token)
 	}
 	return h
 }
@@ -131,11 +154,19 @@ type rexAuth struct {
 	trust     *rex.Trust
 	command   string // the sign-in command (an auth proxy's)
 	certLogin string // the certificate login command
+	keys      keychain
+	browser   func(url string) error
 }
 
 // rexAuthFor is how addr is signed in to.
 func (pj *jumper) rexAuthFor(addr string) rexAuth {
-	a := rexAuth{ins: &pj.rexSignIns, trust: pj.trust(),
+	if pj.keychain == nil {
+		pj.keychain = secretService{}
+	}
+	if pj.browser == nil {
+		pj.browser = openBrowser
+	}
+	a := rexAuth{ins: &pj.rexSignIns, trust: pj.trust(), keys: pj.keychain, browser: pj.browser,
 		command: os.Getenv(authCommandEnv), certLogin: os.Getenv(certLoginCommandEnv)}
 	for _, sv := range pj.settings.Servers {
 		if sv.Kind == "rex" && sameRexAddress(sv.Address, addr) {
@@ -188,6 +219,13 @@ func (a rexAuth) dial(ctx context.Context, ep client.Endpoint) (*rex.Conn, error
 	case r.Offers("ssh"):
 		in, err := client.SignInSSHWith(ctx, ep, client.SSHOptions{HTTPClient: rex.HTTPClient(ep, a.trust),
 			CertLoginCommand: a.certLogin, CertLoginSetting: "the server's certificate login command (Settings › Servers)"})
+		if err != nil && r.Offers("oidc") {
+			if oerr := a.signInOIDC(ctx, ep); oerr != nil {
+				return nil, &signInError{fmt.Errorf("%s: %s; signing in with an SSH key: %v; with OIDC: %w", ep, refusalText(r), err, oerr)}
+			}
+			signedIn = true
+			break
+		}
 		if err != nil {
 			return nil, &signInError{fmt.Errorf("%s: %s; signing in: %w", ep, refusalText(r), err)}
 		}
@@ -202,6 +240,11 @@ func (a rexAuth) dial(ctx context.Context, ep client.Endpoint) (*rex.Conn, error
 			}
 		})
 		signedIn = true
+	case r.Offers("oidc"):
+		if err := a.signInOIDC(ctx, ep); err != nil {
+			return nil, &signInError{fmt.Errorf("%s: %s; signing in: %w", ep, refusalText(r), err)}
+		}
+		signedIn = true
 	}
 	if !signedIn {
 		return nil, &signInError{why}
@@ -211,6 +254,44 @@ func (a rexAuth) dial(ctx context.Context, ep client.Endpoint) (*rex.Conn, error
 		return nil, &signInError{err}
 	}
 	return c, err
+}
+
+// oidcKey is a server's item in the keychain, as PuddleJumper names it.
+func oidcKey(ep client.Endpoint) string {
+	k := signInKey(ep)
+	if _, rest, ok := strings.Cut(k, "://"); ok {
+		k = rest
+	}
+	return "oidc " + strings.TrimSuffix(k, "/")
+}
+
+// signInOIDC signs in with the server's identity provider: renewed with
+// the refresh token from this run (or the keychain's) if it can be, else
+// in the browser.
+func (a rexAuth) signInOIDC(ctx context.Context, ep client.Endpoint) error {
+	old := a.ins.get(ep)
+	o := client.OIDCOptions{HTTPClient: rex.HTTPClient(ep, a.trust), Open: a.browser}
+	if old != nil && old.refresh != "" {
+		o.Issuer, o.RefreshToken = old.issuer, old.refresh
+	} else if a.keys != nil && (old == nil || !old.keychained) {
+		o.Issuer, o.RefreshToken, _ = a.keys.read(oidcKey(ep))
+		a.ins.update(ep, func(in *rexSignIn) { in.keychained = true })
+	}
+	in, err := client.SignInOIDC(ctx, ep, o)
+	if err != nil {
+		return err
+	}
+	a.ins.update(ep, func(s *rexSignIn) {
+		s.idToken, s.refresh, s.issuer, s.who, s.idExpires = in.IDToken, in.RefreshToken, in.Issuer, in.Who, in.Expires
+	})
+	// Kept for the next run: a new refresh token (some providers send one
+	// with every renewal), or the first.
+	if a.keys != nil && in.RefreshToken != "" && in.RefreshToken != o.RefreshToken {
+		if err := a.keys.write(oidcKey(ep), in.Issuer, in.RefreshToken); err != nil {
+			log.Printf("puddle-jumper: the sign-in to %s is kept for this run only: %v", ep, err)
+		}
+	}
+	return nil
 }
 
 func refusalText(r *client.Refused) string {
@@ -300,6 +381,15 @@ func describePrincipal(ep client.Endpoint, p map[string]any, in *rexSignIn) rexI
 			iss, _, _ = strings.Cut(h, "/")
 		}
 		id.how = "auth proxy, " + iss
+		if in != nil && in.idToken != "" {
+			id.how = "OIDC, " + iss
+			when := in.idExpires.Local().Format("15:04, Jan 2")
+			if in.refresh != "" {
+				id.until = "until " + when + ", renewed by itself"
+			} else {
+				id.until = "until " + when + ", then signs in again in the browser"
+			}
+		}
 	case "anonymous":
 		id.who, id.how = "anonymous", "not signed in"
 	default:
@@ -332,6 +422,7 @@ func (pj *jumper) signOut(s *rexSession) {
 		return
 	}
 	pj.rexSignIns.forget(ep)
+	pj.forgetKeychain(ep)
 	for _, o := range pj.rex {
 		if o.ended || !sameRexAddress(o.addr, s.addr) {
 			continue
@@ -370,3 +461,12 @@ func (pj *jumper) signInItems(s *rexSession, item func(id, label string, run fun
 
 // amp escapes a menu label's ampersands (a single one marks a mnemonic).
 func amp(s string) string { return strings.ReplaceAll(s, "&", "&&") }
+
+// forgetKeychain drops a server's refresh token from the keychain.
+func (pj *jumper) forgetKeychain(ep client.Endpoint) {
+	if pj.keychain == nil {
+		pj.keychain = secretService{}
+	}
+	k, key := pj.keychain, oidcKey(ep)
+	go k.remove(key)
+}

@@ -60,8 +60,8 @@ github.com/tailscale/web-client-prebuilt v0.0.0-20250124233751-d4cd19a26976 h1:U
 github.com/tailscale/web-client-prebuilt v0.0.0-20250124233751-d4cd19a26976/go.mod h1:agQPE6y6ldqCOui2gkIh7ZMztTkIQKH049tv8siLuNQ=
 github.com/tailscale/wireguard-go v0.0.0-20260715223240-2e01ba5b00f0 h1:CnIEL2n7Xql6Ux1k+Vu5S5ubDHCT/kxFgkKCY8FjefU=
 github.com/tailscale/wireguard-go v0.0.0-20260715223240-2e01ba5b00f0/go.mod h1:6SerzcvHWQchKO2BfNdmquA77CHSECZuFl+D9fp4RnI=
-github.com/undefinedopcode/atlantis v0.0.0-20261201011035-4f136cd1588c h1:9MEZaFMrWCADG21WANqcUApYTUUZqlPeZQFm6+pQ+nY=
-github.com/undefinedopcode/atlantis v0.0.0-20261201011035-4f136cd1588c/go.mod h1:qcXU11gLkm2xM6BR1cIfAzmafcSAHTL00OqqLRbWkwc=
+github.com/undefinedopcode/atlantis v0.0.0-20261201011939-1fc150f5ed14 h1:Fgy8tFxGdTNvB3lXD9xQMZ1FW6uICDc3nSxEj0n5RtI=
+github.com/undefinedopcode/atlantis v0.0.0-20261201011939-1fc150f5ed14/go.mod h1:qcXU11gLkm2xM6BR1cIfAzmafcSAHTL00OqqLRbWkwc=
 github.com/undefinedopcode/zeropoint v0.0.0-20261201005538-17090b8621e4 h1:/TSoK7YP92dBEqKa0Ly6B0CUxKzdJ3ZLm4vPJdD/Brk=
 github.com/undefinedopcode/zeropoint v0.0.0-20261201005538-17090b8621e4/go.mod h1:czanZu0uTCVRlsyCDBWgsaUm3z+kcNOe+pXzswLUpMk=
 github.com/x448/float16 v0.8.4 h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=

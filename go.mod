@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/coder/websocket v1.8.15
-	github.com/undefinedopcode/atlantis v0.0.0-20261201011035-4f136cd1588c
+	github.com/undefinedopcode/atlantis v0.0.0-20261201011939-1fc150f5ed14
 	github.com/undefinedopcode/zeropoint v0.0.0-20261201005538-17090b8621e4
 	golang.org/x/crypto v0.54.0
 	golang.org/x/sys v0.50.0

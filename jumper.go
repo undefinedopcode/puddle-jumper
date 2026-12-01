@@ -30,40 +30,42 @@ type jumper struct {
 	cmd      []string    // a program for every new pane, from the command line
 	warned   map[string]bool
 
-	paste        *pendingPaste        // a multi-line paste waiting to be confirmed
-	profileMenu  bool                 // the New Tab button's menu is open
-	wsMenu       bool                 // the workspace switcher's menu is open
-	cardMenuOpen *cardMenuState       // a tab card's context menu
-	zoomed       bool                 // the font size was zoomed: -size no longer holds
-	renaming     *renameDraft         // the Rename Tab dialog
-	pal          *palState            // the command palette, while open
-	inboxOpen    bool                 // the toolbar's bell menu
-	collapsed    map[string]bool      // the sidebar's folded groups, by key
-	chromes      map[string]*zp.Theme // profiles' schemes' chrome, built as views need it
-	winFocused   bool                 // the window has the keyboard
-	notesWatched bool                 // listening for clicks on notifications
-	menuRuns     map[string]func()    // what the global menu's items run (menubar.go)
-	tmux         []*tmuxSession       // attached (tmuxsession.go)
-	tmuxClosing  *tab                 // asking before closing a session's last window
-	rex          []*rexSession        // attached (rexsession.go)
-	rexClosing   *tab                 // asking before closing a Rex session's last window
-	rexConnect   *rexConnect          // the New Rex Tab dialog (rexconnect.go)
-	rexRenaming  *rexRename           // the Rename Rex Session dialog
-	rexEnding    *rexSession          // asking before ending a Rex session
-	rexDragging  *rexDrag             // a floating Rex pane being moved or sized
-	rexTrust     *rex.Trust           // certificates trusted by hash, loaded when first wanted
-	rexSignIns   rexSignIns           // sign-ins to Rex servers, for the run (rexsignin.go)
-	tmuxList     []string             // this computer's tmux sessions, for the menu
-	tmuxEdit     *tmuxDraft           // the New Session / Connect to Host dialog
-	dragging     *tmuxDrag            // a tmux divider being dragged
-	cell         [2]float32           // a terminal cell, as last reported
-	schemeEdit   *schemeDraft         // the scheme editor, open
-	stripMenu    bool                 // the tab strip's list of every tab
-	ct           *zp.Theme            // the sidebar's and panes': the app scheme's colours (chrome)
-	quitting     []running            // asking before quitting with these running
-	wsRunning    []running            // what's running in wsClosing
-	wsEdit       *wsDraft             // the workspace dialog, while it's open
-	wsClosing    *workspace           // asking before closing this one
+	paste        *pendingPaste          // a multi-line paste waiting to be confirmed
+	profileMenu  bool                   // the New Tab button's menu is open
+	wsMenu       bool                   // the workspace switcher's menu is open
+	cardMenuOpen *cardMenuState         // a tab card's context menu
+	zoomed       bool                   // the font size was zoomed: -size no longer holds
+	renaming     *renameDraft           // the Rename Tab dialog
+	pal          *palState              // the command palette, while open
+	inboxOpen    bool                   // the toolbar's bell menu
+	collapsed    map[string]bool        // the sidebar's folded groups, by key
+	chromes      map[string]*zp.Theme   // profiles' schemes' chrome, built as views need it
+	winFocused   bool                   // the window has the keyboard
+	notesWatched bool                   // listening for clicks on notifications
+	menuRuns     map[string]func()      // what the global menu's items run (menubar.go)
+	tmux         []*tmuxSession         // attached (tmuxsession.go)
+	tmuxClosing  *tab                   // asking before closing a session's last window
+	rex          []*rexSession          // attached (rexsession.go)
+	rexClosing   *tab                   // asking before closing a Rex session's last window
+	rexConnect   *rexConnect            // the New Rex Tab dialog (rexconnect.go)
+	rexRenaming  *rexRename             // the Rename Rex Session dialog
+	rexEnding    *rexSession            // asking before ending a Rex session
+	rexDragging  *rexDrag               // a floating Rex pane being moved or sized
+	rexTrust     *rex.Trust             // certificates trusted by hash, loaded when first wanted
+	rexSignIns   rexSignIns             // sign-ins to Rex servers, for the run (rexsignin.go)
+	keychain     keychain               // keeps OIDC refresh tokens (nil: the desktop's)
+	browser      func(url string) error // shows a sign-in page (nil: xdg-open)
+	tmuxList     []string               // this computer's tmux sessions, for the menu
+	tmuxEdit     *tmuxDraft             // the New Session / Connect to Host dialog
+	dragging     *tmuxDrag              // a tmux divider being dragged
+	cell         [2]float32             // a terminal cell, as last reported
+	schemeEdit   *schemeDraft           // the scheme editor, open
+	stripMenu    bool                   // the tab strip's list of every tab
+	ct           *zp.Theme              // the sidebar's and panes': the app scheme's colours (chrome)
+	quitting     []running              // asking before quitting with these running
+	wsRunning    []running              // what's running in wsClosing
+	wsEdit       *wsDraft               // the workspace dialog, while it's open
+	wsClosing    *workspace             // asking before closing this one
 
 	spaces  []*workspace
 	cur     int // the workspace shown

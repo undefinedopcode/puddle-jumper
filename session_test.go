@@ -2,9 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -22,9 +24,40 @@ func testJumper(t *testing.T) *jumper {
 	s := defaultSettings()
 	s.Profiles = []Profile{{ID: "p2", Name: "Default"}}
 	s.fix()
-	pj := &jumper{settings: s, file: s, cmd: []string{"sh", "-c", "sleep 30"}, warned: map[string]bool{}}
+	pj := &jumper{settings: s, file: s, cmd: []string{"sh", "-c", "sleep 30"}, warned: map[string]bool{},
+		keychain: &memKeychain{}, browser: func(string) error { return errors.New("no browser in tests") }}
 	t.Cleanup(pj.closeAll)
 	return pj
+}
+
+// memKeychain is a keychain for tests (never the desktop's).
+type memKeychain struct {
+	mu sync.Mutex
+	m  map[string][2]string
+}
+
+func (k *memKeychain) read(key string) (string, string, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	v := k.m[key]
+	return v[0], v[1], nil
+}
+
+func (k *memKeychain) write(key, issuer, refresh string) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.m == nil {
+		k.m = map[string][2]string{}
+	}
+	k.m[key] = [2]string{issuer, refresh}
+	return nil
+}
+
+func (k *memKeychain) remove(key string) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	delete(k.m, key)
+	return nil
 }
 
 func TestRestorePuddleJumperSession(t *testing.T) {

@@ -538,6 +538,12 @@ func (pj *jumper) serversEvent(ev zp.Event) bool {
 			})
 			p.server = id
 		case "set.srv.delete":
+			// Its sign-in kept in the keychain goes with it.
+			if sv := pj.settings.server(p.server); sv != nil && sv.Kind == "rex" {
+				if ep, err := rex.ParseAddress(sv.Address); err == nil {
+					pj.forgetKeychain(ep)
+				}
+			}
 			pj.change(func(s *Settings) {
 				s.Servers = slices.DeleteFunc(s.Servers, func(sv SavedServer) bool { return sv.ID == p.server })
 			})
