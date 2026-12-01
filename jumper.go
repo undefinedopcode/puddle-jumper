@@ -61,7 +61,10 @@ type jumper struct {
 	// Rex keymaps (rexkeys.go): the session keys last went by, the strokes
 	// of a sequence so far, and the mode it's in.
 	rexKeys   *rexSession
-	prompt    *rexPrompt // a Rex action's question (rexactions.go)
+	prompt    *rexPrompt  // a Rex action's question (rexactions.go)
+	copies    []*fileCopy // copies to and from Rex servers (rexfilecopy.go)
+	copyGen   int
+	copyErr   *copyFailed
 	shotSaves []shotSave // client.screenshot.save's, on their way
 	// client.notify's: when each tab (or session) last notified, and the
 	// notifications' tabs, for a click.
@@ -583,7 +586,7 @@ func (pj *jumper) dispatch(ev zp.Event) {
 		pj.rexKey(k)
 		return
 	}
-	if pj.promptEvent(ev) || pj.menuEvent(ev) || pj.tabsEvent(ev) || pj.termMenuEvent(ev) || pj.shotEvent(ev) || pj.findEvent(ev) || pj.tmuxCloseEvent(ev) || pj.rexPaneEvent(ev) || pj.rexOfflineEvent(ev) || pj.rexCloseEvent(ev) || pj.rexConnectEvent(ev) || pj.rexSessionEvent(ev) || pj.tmuxDragEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
+	if pj.promptEvent(ev) || pj.copyEvent(ev) || pj.menuEvent(ev) || pj.tabsEvent(ev) || pj.termMenuEvent(ev) || pj.shotEvent(ev) || pj.findEvent(ev) || pj.tmuxCloseEvent(ev) || pj.rexPaneEvent(ev) || pj.rexOfflineEvent(ev) || pj.rexCloseEvent(ev) || pj.rexConnectEvent(ev) || pj.rexSessionEvent(ev) || pj.tmuxDragEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
 		return
 	}
 	pj.handle(ev)

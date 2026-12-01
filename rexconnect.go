@@ -342,6 +342,10 @@ func (pj *jumper) serversMenu(item func(id, label string, run func()) zp.MenuBar
 				pj.rexRenaming = &rexRename{s: s, text: s.label}
 			}),
 			item("srv.end", "&End Rex Session “"+amp(s.label)+"”…", func() { pj.rexEnding = s }))
+		if s.attached {
+			m.Items = append(m.Items, zp.MenuBarItem{Separator: true})
+			m.Items = append(m.Items, pj.copyMenu(s, item)...)
+		}
 	}
 	m.Items = append(m.Items, pj.rexActionsMenu(item)...)
 	m.Items = append(m.Items, zp.MenuBarItem{Separator: true},

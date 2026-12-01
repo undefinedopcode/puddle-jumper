@@ -82,6 +82,12 @@ var clientActions = []appAction{
 	{"client.profile.apply", "", "Apply a Profile", "View",
 		"Gives the terminal it came from (else the current one) the profile called name: its colours and font now. Clears a colour scheme set by client.colorscheme.set. tab true does every terminal in its tab; tmux's follow their session and are skipped",
 		argsSchema(map[string]string{"name": "string", "tab": "boolean"}, "name")},
+	{"client.file.upload", "", "Copy Files to the Server", "Files",
+		"Asks for files on this computer and copies them to the server: into to (relative paths start at the terminal's directory), else the terminal's directory. Done once asked; the copy shows its own progress",
+		argsSchema(map[string]string{"to": "string"})},
+	{"client.file.download", "", "Copy Files from the Server", "Files",
+		"Copies path on the server (a file or folder; * and ? match names; relative paths start at the terminal's directory) into Downloads, never over a file there; ask true asks for the folder instead. Done once started",
+		argsSchema(map[string]string{"path": "string", "ask": "boolean"}, "path")},
 	{"client.screenshot.save", "", "Save a Screenshot", "Pane",
 		"Saves a picture of the terminal it came from (else the current one), or of its whole tab with tab true, in the Pictures folder on this computer: as name (a file name, .png or .jpg, no folders), else puddle-jumper-<date and time>.png. Never over a file",
 		argsSchema(map[string]string{"name": "string", "tab": "boolean"})},
@@ -244,6 +250,8 @@ func (pj *jumper) clientAction(name string, args map[string]any, p *pane, from *
 			return true, fmt.Errorf("%s: a tmux terminal follows its session, not a profile", name)
 		}
 		return true, nil
+	case "client.file.upload", "client.file.download":
+		return true, pj.fileAction(name, args, p, from)
 	case "client.screenshot.save":
 		tp := target()
 		if tp == nil {
@@ -687,6 +695,7 @@ type rexPrompt struct {
 	query      string
 	selected   string
 	items      []promptItem
+	local      func(rex.Object) // the app's own question: its answer (s and call unset)
 }
 
 type promptItem struct {
@@ -758,7 +767,13 @@ func (pj *jumper) answerPrompt(answer rex.Object) {
 	p := pj.prompt
 	pj.prompt = nil
 	pj.refocus()
-	if p != nil {
+	switch {
+	case p == nil:
+	case p.local != nil: // the app's own question
+		if answer["cancelled"] != true {
+			p.local(answer)
+		}
+	default:
 		p.s.replyCall(p.call, answer, nil)
 	}
 }
@@ -914,10 +929,4 @@ func (p *rexPrompt) selectedKey() string {
 		return "use"
 	}
 	return ""
-}
-
-// downloadAndOpen copies a file on the server here, into Downloads, and
-// opens it.
-func (pj *jumper) downloadAndOpen(from *rexSession, path string) error {
-	return fmt.Errorf("%s is on the server: copying it here isn't supported yet", path)
 }

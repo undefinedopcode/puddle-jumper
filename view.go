@@ -82,6 +82,7 @@ func (pj *jumper) view() *zp.El {
 	layers := []*zp.El{main, pj.prefsView(), pj.schemeEditor(), pj.spaceDialog(), pj.closeSpaceBox(), pj.renameDialog(), pj.paletteView(), pj.quitBox(), pj.tmuxCloseBox(), pj.rexCloseBox(), pj.rexConnectView()}
 	layers = append(layers, pj.rexSessionBoxes()...)
 	layers = append(layers, pj.tmuxDialog(), pj.pasteBox(), pj.promptView())
+	layers = append(layers, pj.copiesView()...)
 	root := zp.Stack(layers...).Grow(1)
 	ft := t // the frame's: the toolbar sits in it
 	if pj.settings.FrameColours {
@@ -326,6 +327,7 @@ func (pj *jumper) terminal(p *pane) *zp.El {
 		BoldBright(s.BoldBright).CursorBlink(blinks[s.CursorBlink]).
 		PasteConfirm(s.ConfirmPaste).PasteTrim(s.TrimPaste).ReportTyping(p.wantsTyping()).
 		Italic(s.Italic).MarginFollows(s.MarginFollows).CursorShape(cursorShapes[s.CursorShape]).Scrollbar(scrollbars[s.ScrollbarAt]).ReportSilence(pj.quiet()).
+		DropPaste(!pj.dropsUpload(p)). // a remote server's: copied there
 		Grow(1).Padding(s.Padding*0.75, s.Padding+2).Radius(7)
 }
 
