@@ -33,7 +33,11 @@ default=bbbb
 order=bbbb, aaaa, cccc
 
 [rex]
+lastServer=http://127.0.0.1:51460
 trustedCertificates=@Variant(\0\0\0\b)
+
+[servers]
+list="[{\"address\":\"http://box:51433\",\"id\":\"{abc}\",\"kind\":\"rex\",\"name\":\"Box\",\"signInCommand\":\"rexproxy login\"},{\"address\":\"me@host\",\"kind\":\"tmux\",\"session\":\"work\"},{\"address\":\"vnc:5900\",\"kind\":\"vnc\"}]"
 
 [session]
 state="{\"current\":2}"
@@ -81,6 +85,16 @@ func TestMigrate(t *testing.T) {
 	if r.scheme != "Dracula" || r.font != "Agave Nerd Font Mono" ||
 		!slices.Equal(r.command, []string{"/usr/bin/ssh", "-t", "host, with comma"}) {
 		t.Fatalf("remote %+v", r)
+	}
+	// The saved servers this app opens (not VNC), and the last Rex server.
+	if s.LastRexServer != "http://127.0.0.1:51460" || len(s.Servers) != 2 {
+		t.Fatalf("rex %q, servers %+v", s.LastRexServer, s.Servers)
+	}
+	if b := s.Servers[0]; b.ID != "{abc}" || b.Name != "Box" || b.Address != "http://box:51433" || b.SignIn != "rexproxy login" {
+		t.Fatalf("rex server %+v", b)
+	}
+	if m := s.Servers[1]; m.ID == "" || m.Kind != "tmux" || m.Session != "work" || m.displayName() != "me@host: work" {
+		t.Fatalf("tmux server %+v", m)
 	}
 	if r := s.resolve("cccc"); r.size != 18 || r.scheme != "Nord" {
 		t.Fatalf("big %+v", r)

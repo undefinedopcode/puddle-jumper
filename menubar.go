@@ -50,6 +50,7 @@ func (pj *jumper) menuBar() ([]zp.MenuBarItem, map[string]func()) {
 	file := zp.MenuBarItem{Label: "&File", Items: []zp.MenuBarItem{
 		cmd(cmdNewTab, "&New Tab"),
 		{Label: "New Tab &with Profile", Items: profiles},
+		item("rex.newtab", "New &Rex Tab…", pj.newRexTab),
 		sep,
 		disabled(cmd(cmdCloseTab, "&Close Tab"), none),
 		disabled(item("rename", "&Rename Tab…", func() {
@@ -140,10 +141,11 @@ func (pj *jumper) menuBar() ([]zp.MenuBarItem, map[string]func()) {
 	}
 
 	tmuxMenu := pj.tmuxMenu(item)
+	servers := pj.serversMenu(item)
 	help := zp.MenuBarItem{Label: "&Help", Items: []zp.MenuBarItem{
 		cmd(cmdPalette, "Command &Palette…"),
 	}}
-	return []zp.MenuBarItem{file, edit, view, ws, tmuxMenu, help}, runs
+	return []zp.MenuBarItem{file, edit, view, ws, servers, tmuxMenu, help}, runs
 }
 
 // nextNeedingYou is the first tab, after the one shown, whose program

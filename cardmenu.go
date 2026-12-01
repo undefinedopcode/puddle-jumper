@@ -43,6 +43,7 @@ func (pj *jumper) cardMenu(tb *tab) *zp.El {
 		menuRow(t, zp.Row(zp.Icon(zp.IconPlus, 12).Fg(t.TextDim), zp.Text("New Workspace…")), "cm.move.new").Padding(5, 10, 5, 16),
 		zp.MenuSeparator(t),
 		zp.MenuItem(t, "cm.new", "New Tab", "Ctrl+Shift+T"))
+	items = append(items, pj.rexNewOn(tb)...)
 	return zp.Menu(t, items...).MinW(zp.Px(220))
 }
 
@@ -158,6 +159,8 @@ func (pj *jumper) cardEvent(ev zp.Event) bool {
 			pj.refocus()
 		case id == "cm.new":
 			pj.command(cmdNewTab)
+		default:
+			pj.rexNewOnEvent(tb, id)
 		}
 	default:
 		return false

@@ -124,7 +124,7 @@ func TestMenuBar(t *testing.T) {
 	for _, m := range items {
 		labels += m.Label + " "
 	}
-	if labels != "&File &Edit &View &Workspace t&mux &Help " {
+	if labels != "&File &Edit &View &Workspace &Servers t&mux &Help " {
 		t.Fatalf("menus %q", labels)
 	}
 	var find func(items []zp.MenuBarItem, id string) *zp.MenuBarItem

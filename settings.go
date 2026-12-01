@@ -59,6 +59,44 @@ type Settings struct {
 
 	Profiles       []Profile `json:"profiles"`
 	DefaultProfile string    `json:"defaultProfile"`
+
+	Servers       []SavedServer `json:"servers,omitempty"`       // the Servers menu's
+	LastRexServer string        `json:"lastRexServer,omitempty"` // as Connect to Rex Server last had it
+}
+
+// SavedServer is a server in the Servers menu, as PuddleJumper's: a Rex
+// server (a session picked when connecting), or a host's tmux session.
+type SavedServer struct {
+	ID      string `json:"id"`
+	Kind    string `json:"kind"` // "rex" or "tmux"
+	Name    string `json:"name"`
+	Address string `json:"address"`           // Rex: its address; tmux: the host (ssh's)
+	Session string `json:"session,omitempty"` // tmux: the session's name
+	// Rex: a command that gets through an auth proxy in front of it, and
+	// one that puts a new SSH certificate in the agent (signing in).
+	SignIn    string `json:"signInCommand,omitempty"`
+	CertLogin string `json:"certLoginCommand,omitempty"`
+}
+
+// server is the saved server with an ID, or nil.
+func (s *Settings) server(id string) *SavedServer {
+	for i := range s.Servers {
+		if s.Servers[i].ID == id {
+			return &s.Servers[i]
+		}
+	}
+	return nil
+}
+
+// displayName is a saved server's name, or its address.
+func (v SavedServer) displayName() string {
+	if n := strings.TrimSpace(v.Name); n != "" {
+		return n
+	}
+	if v.Kind == "tmux" && v.Session != "" {
+		return v.Address + ": " + v.Session
+	}
+	return v.Address
 }
 
 // Profile is a named set of overrides for the terminals opened with it.

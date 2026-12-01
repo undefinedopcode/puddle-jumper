@@ -343,8 +343,7 @@ func tiledLayout(w map[string]any) map[string]any {
 	return nil
 }
 
-// placeTabs puts the session's tabs in the view's order, in the places
-// its tabs have in the workspace (new ones at the end).
+// placeTabs puts the session's tabs in the view's order.
 func (s *rexSession) placeTabs(order []*tab) {
 	w := s.ws
 	var shown *tab
@@ -361,7 +360,15 @@ func (s *rexSession) placeTabs(order []*tab) {
 			slots = append(slots, i)
 		}
 	}
-	for i, t := range order {
+	// Those here keep these places, in the view's order; new ones go at
+	// the end; ones moved to another workspace stay there.
+	var here []*tab
+	for _, t := range order {
+		if o, _ := s.pj.tabOf(t.id); o == nil || o == w {
+			here = append(here, t)
+		}
+	}
+	for i, t := range here {
 		if i < len(slots) {
 			w.tabs[slots[i]] = t
 		} else {
@@ -497,6 +504,11 @@ func (s *rexSession) end(reason string) {
 	if reason != "" {
 		s.pj.reportErr(errors.New("Rex: " + reason))
 	}
+}
+
+// renameSession gives the session a new name.
+func (s *rexSession) renameSession(name string) {
+	s.call("session.set_label", rex.Object{"label": name})
 }
 
 // detach leaves the session running on the server. done is closed once

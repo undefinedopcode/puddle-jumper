@@ -22,8 +22,9 @@ import (
 
 type prefsState struct {
 	open    bool
-	page    string // "appearance", "colours", "terminal", "window", "profiles"
+	page    string // "appearance", "colours", "terminal", "window", "profiles", "servers"
 	profile string // the profile being edited
+	server  string // the saved server being edited
 	fonts   []string
 	dirty   bool                      // file has changes not written yet
 	filter  string                    // the scheme gallery's
@@ -130,6 +131,7 @@ func (pj *jumper) prefsView() *zp.El {
 		item("terminal", "Terminal", iconSettings),
 		item("window", "Tabs & Window", iconWindow),
 		item("profiles", "Profiles", iconProfiles),
+		item("servers", "Servers", iconRex),
 	).W(zp.Px(180)).Shrink(0)
 	var page *zp.El
 	switch p.page {
@@ -141,6 +143,8 @@ func (pj *jumper) prefsView() *zp.El {
 		page = pj.terminalPage()
 	case "profiles":
 		page = pj.profilesPage()
+	case "servers":
+		page = pj.serversPage()
 	default:
 		page = pj.appearancePage()
 	}
@@ -495,6 +499,9 @@ func (pj *jumper) profilesPage() *zp.El {
 // prefsEvent handles the dialog's events; it reports whether ev was one.
 func (pj *jumper) prefsEvent(ev zp.Event) bool {
 	p := &pj.prefs
+	if p.open && pj.serversEvent(ev) {
+		return true
+	}
 	edit := func(f func(pr *Profile)) {
 		pj.change(func(s *Settings) {
 			if i := s.profileIndex(p.profile); i >= 0 {

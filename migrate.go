@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -98,7 +99,7 @@ func qString(v string) string {
 }
 
 // migrate takes PuddleJumper's settings and profiles from its config.
-// Its workspaces, servers and saved session come later, with sessions.
+// (Its workspaces and saved session come with sessions.)
 func migrate(s *Settings, path string) error {
 	q, err := readQSettings(path)
 	if err != nil {
@@ -188,6 +189,21 @@ func migrate(s *Settings, path string) error {
 	if len(ps) > 0 {
 		s.Profiles = ps
 		s.DefaultProfile = qString(q["profiles/default"])
+	}
+	str("rex/lastServer", func(v string) { s.LastRexServer = v })
+	// The saved servers, a JSON list: the kinds this app opens.
+	if v := qString(q["servers/list"]); v != "" {
+		var list []SavedServer
+		if err := json.Unmarshal([]byte(v), &list); err == nil {
+			for _, sv := range list {
+				if (sv.Kind == "rex" || sv.Kind == "tmux") && sv.Address != "" {
+					if sv.ID == "" {
+						sv.ID = newID()
+					}
+					s.Servers = append(s.Servers, sv)
+				}
+			}
+		}
 	}
 	return nil
 }
