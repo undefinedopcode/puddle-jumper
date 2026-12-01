@@ -59,6 +59,7 @@ func (pj *jumper) change(f func(s *Settings)) {
 		pj.win.SetStyleSheet(styleSheet(pj.settings))
 		pj.applyEffects()
 		pj.applyTheme()
+		pj.applyFrame()
 	}
 }
 
@@ -201,6 +202,9 @@ func (pj *jumper) prefsSettings() []zp.Setting {
 		{ID: "set.colours", Page: "appearance", Section: "Window", Label: "Colours",
 			Description: "For dialogs, menus and the bars: the desktop's colour scheme, or the style's own (macOS's, Windows', GNOME's or Breeze's) in the desktop's accent. The sidebar and panes take the terminal scheme's.",
 			Value:       s.Colours, Default: d.Colours, Options: colourChoices},
+		{ID: "set.frame", Page: "appearance", Section: "Window", Label: "Title bar and border", Keywords: []string{"frame", "decorations", "server-side", "csd", "ssd", "titlebar", "kwin"},
+			Description: "PuddleJumper's, or the desktop's own (Plasma's). GNOME has none to lend, so it's PuddleJumper's there.",
+			Value:       s.Frame, Default: d.Frame, Options: frameChoices},
 		{ID: "set.look", Page: "appearance", Section: "Window", Label: "Style", Keywords: []string{"look", "shape", "macos", "windows", "gnome", "breeze", "buttons"},
 			Description: "The shapes of the buttons, fields and switches, and the window's buttons. The colours stay as set above, unless they're the style's.",
 			Value:       s.Look, Default: d.Look, Options: lookChoices},
@@ -655,6 +659,8 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			pj.change(func(s *Settings) { s.WindowLayout = e.Value })
 		case "set.colours":
 			pj.change(func(s *Settings) { s.Colours = e.Value })
+		case "set.frame":
+			pj.change(func(s *Settings) { s.Frame = e.Value })
 		case "set.look":
 			pj.change(func(s *Settings) { s.Look = e.Value })
 		case "set.uifont":

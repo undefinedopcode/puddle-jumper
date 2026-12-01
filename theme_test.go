@@ -171,3 +171,22 @@ func TestStyleAccent(t *testing.T) {
 		t.Fatalf("unread: %s", th.Accent.Hex())
 	}
 }
+
+// The frame setting: PuddleJumper's by default; anything else unknown
+// is PuddleJumper's.
+func TestFrameSetting(t *testing.T) {
+	s := defaultSettings()
+	if s.Frame != "own" {
+		t.Fatalf("default %q", s.Frame)
+	}
+	s.Frame = "kwin"
+	s.fix()
+	if s.Frame != "own" {
+		t.Fatalf("unknown kept: %q", s.Frame)
+	}
+	s.Frame = "desktop"
+	s.fix()
+	if s.Frame != "desktop" {
+		t.Fatal("desktop not kept")
+	}
+}

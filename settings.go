@@ -57,6 +57,10 @@ type Settings struct {
 	// name ("zeropoint", "mac", ...) or "desktop" (the nearest the
 	// desktop's).
 	Look string `json:"look"`
+	// Frame: the window's title bar and border, "own" (PuddleJumper's)
+	// or "desktop" (the compositor's, where it has them: Plasma, not
+	// GNOME).
+	Frame string `json:"windowFrame"`
 	// WindowLayout: "toolbar" (the toolbar spans the window's top, the
 	// sidebar below it) or "sidebar" (the sidebar runs the window's
 	// height, the toolbar beside it).
@@ -155,7 +159,7 @@ func defaultSettings() *Settings {
 		CursorBlink: "program", Padding: 8, PaneGap: 8, Scrollback: 10000,
 		CursorShape: "block", ScrollbarAt: "right", QuietAfter: 10,
 		NotifyStatus: true, TintBlocked: true, FloatBlocked: true, Toasts: "top-right", ToastSeconds: 6,
-		Effects: "full", FollowReducedMotion: true, DimInactive: true, CrossfadeTabs: true, Colours: "desktop", Look: "zeropoint",
+		Effects: "full", FollowReducedMotion: true, DimInactive: true, CrossfadeTabs: true, Colours: "desktop", Look: "zeropoint", Frame: "own",
 		Italic: true, MarginFollows: true, QuietFocus: true,
 		ConfirmPaste: true, SidebarWidth: 220, Reopen: true, ResumePrograms: true, ConfirmClose: true, FrameColours: true,
 	}
@@ -175,6 +179,9 @@ func (s *Settings) fix() {
 	}
 	if s.Scheme == "" {
 		s.Scheme = d.Scheme
+	}
+	if s.Frame != "desktop" {
+		s.Frame = "own"
 	}
 	if s.WindowLayout != "sidebar" {
 		s.WindowLayout = "toolbar"

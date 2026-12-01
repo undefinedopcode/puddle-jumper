@@ -47,6 +47,19 @@ func lookOf(s *Settings, desk desktop.Appearance, ok bool) zp.Look {
 	return l
 }
 
+var frameChoices = []zp.Option{
+	{Value: "own", Label: "PuddleJumper's"}, {Value: "desktop", Label: "The desktop's"},
+}
+
+// applyFrame asks for the compositor's title bar and border, or none, as
+// the settings say, when that's changed.
+func (pj *jumper) applyFrame() {
+	if want := pj.settings.Frame == "desktop"; want != pj.serverFrame {
+		pj.serverFrame = want
+		pj.win.SetServerDecorations(want)
+	}
+}
+
 var colourChoices = []zp.Option{
 	{Value: "desktop", Label: "From the desktop"},
 	{Value: "style", Label: "From the style", Detail: "Light or dark as the desktop is"},

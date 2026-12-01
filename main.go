@@ -94,8 +94,9 @@ func main() {
 		Title: "PuddleJumper", AppID: "puddle-jumper",
 		Width: settings.Window.Width, Height: settings.Window.Height,
 		MinWidth: 480, MinHeight: 300, Maximized: settings.Window.Maximized,
-		Theme: &theme,
+		Theme: &theme, ServerDecorations: settings.Frame == "desktop",
 	})
+	pj.serverFrame = settings.Frame == "desktop"
 	pj.win.SetStyleSheet(styleSheet(settings))
 	if deskErr == nil {
 		pj.win.SetButtonLayout(desk.Buttons()) // the desktop's side for them
