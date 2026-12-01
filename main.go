@@ -97,6 +97,9 @@ func main() {
 		Theme: &theme,
 	})
 	pj.win.SetStyleSheet(styleSheet(settings))
+	if deskErr == nil {
+		pj.win.SetButtonLayout(desk.Buttons()) // the desktop's side for them
+	}
 	pj.applyEffects()
 	pj.watchDesktop()
 	// Reopen the last session, unless the command line says what to open.

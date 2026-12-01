@@ -58,6 +58,7 @@ func (pj *jumper) watchDesktop() {
 	_, err := desktop.WatchAppearance(func(a desktop.Appearance) {
 		pj.post(func() {
 			pj.desk, pj.deskOK = a, true
+			pj.win.SetButtonLayout(a.Buttons())
 			if a.ReducedMotion != pj.deskReduced {
 				pj.deskReduced = a.ReducedMotion
 				pj.applyEffects()
