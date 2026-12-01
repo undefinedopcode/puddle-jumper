@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/undefinedopcode/atlantis v0.0.0-20261130201028-f39ad6a1f5d0
-	github.com/undefinedopcode/zeropoint v0.0.0-20261130234120-d84c88b3e5cb
+	github.com/undefinedopcode/zeropoint v0.0.0-20261201001242-15b758ec0fbc
 	golang.org/x/sys v0.50.0
 )
 
