@@ -56,11 +56,14 @@ func (pj *jumper) view() *zp.El {
 	}
 	// The sidebar: the switcher, the cards (scrolling), and New Tab
 	// pinned at the bottom, as PuddleJumper's.
-	newTab := zp.Row(zp.Icon(iconNew, 14), zp.Text("New Tab")).ID("sidebar.new").
-		Gap(6).Align(zp.Center).Justify(zp.Center).H(zp.Px(30)).Radius(6).Fg(ct.TextDim).
-		Cursor(zp.CursorPointer).Transition(ct.Transition / 2).
-		Hover(func(s *zp.Style) { s.Background, s.Foreground = ct.Hover, ct.Text }).
-		Tooltip("New tab (" + keysOf(cmdNewTab) + ")")
+	// The sidebar's foot: the filter at the start (an icon, opening into a
+	// field), New Tab at the end.
+	pj.tabFilter.ID = "tabfilter"
+	newTab := zp.Row(
+		zp.FilterField(ct, &pj.tabFilter, "Filter tabs"),
+		zp.Spacer(),
+		zp.IconButton(ct, "sidebar.new", iconNew).Shrink(0).Tooltip("New tab ("+keysOf(cmdNewTab)+")"),
+	).Gap(6).Align(zp.Center)
 	// The same space on every side of the panes: the pane gap, or room
 	// for the focus glow to show whole, whichever is more.
 	edge := pj.paneEdge() - pj.glowPad() // each tab's body adds the rest

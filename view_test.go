@@ -226,3 +226,36 @@ func TestReorderTabs(t *testing.T) {
 		t.Fatalf("tabs %d", len(w.tabs))
 	}
 }
+
+// The sidebar's filter: cards whose title or detail match, no dragging
+// while it filters; Enter goes to the first and clears it; it doesn't
+// narrow the tab strip.
+func TestTabFilter(t *testing.T) {
+	home(t)
+	pj := testJumper(t)
+	w := pj.newSpace("A", "", "")
+	for range 3 {
+		if err := pj.newTab(""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.tabs[0].name, w.tabs[1].name, w.tabs[2].name = "build server", "editor", "logs on build box"
+	pj.change(func(s *Settings) { s.TabLayout = "thumbnails" })
+	pj.show(1)
+	pj.tabsEvent(zp.Click{ID: "tabfilter.open"})
+	pj.tabsEvent(zp.TextChanged{ID: "tabfilter", Text: "build"})
+	n := pj.nav(false)
+	if len(n.Items) != 2 || n.Items[0].ID != w.tabs[0].id || n.Items[1].ID != w.tabs[2].id || n.Reorderable {
+		t.Fatalf("filtered: %+v", n.Items)
+	}
+	pj.change(func(s *Settings) { s.TabLayout = "standard" })
+	if len(pj.nav(false).Items) != 3 {
+		t.Fatal("the strip filtered")
+	}
+	pj.change(func(s *Settings) { s.TabLayout = "thumbnails" })
+	pj.tabsEvent(zp.TextChanged{ID: "tabfilter", Text: "logs"})
+	pj.tabsEvent(zp.Submit{ID: "tabfilter", Text: "logs"})
+	if w.tabs[w.active] != w.tabs[2] || pj.tabFilter.Open || pj.tabFilter.Query != "" || len(pj.nav(false).Items) != 3 {
+		t.Fatalf("enter: shown %d, filter %+v", w.active, pj.tabFilter)
+	}
+}

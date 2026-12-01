@@ -118,6 +118,7 @@ type jumper struct {
 
 	rules       rulesCache      // program resume's trust rules (resume.go)
 	sb          zp.SidebarState // the sidebar's, for the Shell (sidebarState)
+	tabFilter   zp.FilterState  // the sidebar's filter of the cards
 	resumeOrder uint64
 	saved       string  // the session as last written
 	winW        float32 // the window's content size, logical px (Resize)

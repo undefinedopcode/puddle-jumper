@@ -51,6 +51,12 @@ func (pj *jumper) cardGroup(t *tab) (key, name string, icon *zp.IconImage) {
 func (pj *jumper) nav(draw bool) zp.Nav {
 	w := pj.space()
 	n := zp.Nav{ID: "cards", Reorderable: true}
+	// The sidebar's filter, while it's shown: the cards it matches, by
+	// what they say; dragging is off (they'd move among those shown).
+	filter := pj.sidebarShown() && pj.tabFilter.Active()
+	if filter {
+		n.Reorderable = false
+	}
 	if w.active >= 0 && w.active < len(w.tabs) {
 		n.Selected = w.tabs[w.active].id
 	}
@@ -63,6 +69,9 @@ func (pj *jumper) nav(draw bool) zp.Nav {
 	byKey := map[string]*group{}
 	tw := pj.stripTabW(len(w.tabs))
 	for i, tb := range w.tabs {
+		if filter && !pj.tabFilter.Matches(tabTitle(tb), tabDetail(tb)) {
+			continue
+		}
 		key, name, icon := pj.cardGroup(tb)
 		g := byKey[key]
 		if g == nil {
@@ -87,7 +96,7 @@ func (pj *jumper) nav(draw bool) zp.Nav {
 	}
 	if len(groups) >= 2 { // headers only say something with two or more
 		for _, g := range groups {
-			sec := zp.NavSection{Key: g.key, Label: g.name, Collapsed: pj.collapsed[g.key]}
+			sec := zp.NavSection{Key: g.key, Label: g.name, Collapsed: pj.collapsed[g.key] && !filter}
 			if draw {
 				sec.Header = pj.groupHeader(g.key, g.name, g.icon, g.n)
 			}
@@ -227,6 +236,9 @@ func (pj *jumper) orderTabs(w *workspace, order []string) {
 // cards and tabs to reorder them, and a double click on the tabs' empty
 // end (a new tab); it reports whether ev was one of theirs.
 func (pj *jumper) tabsEvent(ev zp.Event) bool {
+	if pj.tabFilterEvent(ev) {
+		return true
+	}
 	if s := pj.sidebarState(); s.Event(ev) {
 		open, width := s.Open, s.Width
 		pj.change(func(st *Settings) { st.SidebarWidth = width })
@@ -251,4 +263,26 @@ func (pj *jumper) tabsEvent(ev zp.Event) bool {
 		return true
 	}
 	return false
+}
+
+// tabFilterEvent is the sidebar's filter: opened, typed in, cleared;
+// Enter goes to the first card it shows, and clears it.
+func (pj *jumper) tabFilterEvent(ev zp.Event) bool {
+	f := &pj.tabFilter
+	f.ID = "tabfilter"
+	if e, ok := ev.(zp.Submit); ok && e.ID == f.ID {
+		if n := pj.nav(false); len(n.Items) > 0 {
+			pj.goToTab(n.Items[0].ID)
+		}
+		f.Open, f.Query = false, ""
+		pj.refocus()
+		return true
+	}
+	if !f.Event(ev) {
+		return false
+	}
+	if c, ok := ev.(zp.Click); ok && c.ID == f.ID+".clear" {
+		pj.refocus()
+	}
+	return true
 }
