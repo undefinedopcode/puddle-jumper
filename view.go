@@ -38,8 +38,8 @@ func (pj *jumper) view() *zp.El {
 		for i, tb := range w.tabs {
 			shown := wi == pj.cur && i == w.active
 			body := pj.paneView(tb, tb.root)
-			if tb.tmux != nil {
-				body = pj.tmuxView(tb)
+			if tb.remote != nil {
+				body = tb.remote.view(tb)
 			}
 			bodies = append(bodies, zp.Col(body).Grow(1).Invisible(!shown))
 		}
@@ -366,8 +366,8 @@ func tabDetail(tb *tab) string {
 	if p == nil {
 		return ""
 	}
-	if tb.tmux != nil {
-		return "tmux " + tb.tmux.label
+	if tb.remote != nil {
+		return tb.remote.detail()
 	}
 	dir := shortDir(dirOf(p))
 	if prog, ok := busyOf(p); ok && prog != "" {

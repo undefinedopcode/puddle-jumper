@@ -431,7 +431,7 @@ func (s *tmuxSession) addWindow(id int, layout, name string, active bool) {
 	if name == "" {
 		name = "tmux"
 	}
-	t := &tab{id: s.pj.id("tab"), name: name, tmux: s, window: id}
+	t := &tab{id: s.pj.id("tab"), name: name, tmux: s, remote: s, window: id}
 	s.windows[id] = &tmuxWindow{tab: t, name: name, layout: l, active: -1}
 	s.applyLayout(id)
 	s.ws.tabs = append(s.ws.tabs, t)
@@ -680,7 +680,7 @@ func (s *tmuxSession) sendInput(id int, b []byte) {
 }
 
 // setArea takes the shown tab's room; the client size follows.
-func (s *tmuxSession) setArea(w, h float32) {
+func (s *tmuxSession) setAreaSize(w, h float32) {
 	if w <= 0 || h <= 0 || [2]float32{w, h} == s.area {
 		return
 	}

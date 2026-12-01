@@ -158,7 +158,7 @@ func rexValue(v any) any {
 // resumeReported keeps a local pane's checked report.
 func (pj *jumper) resumeReported(e zp.TerminalResume) {
 	_, _, p := pj.paneOf(e.ID)
-	if p == nil || p.inTmux {
+	if p == nil || !p.local() {
 		return
 	}
 	switch e.Verdict {
@@ -184,7 +184,7 @@ func alive(pid int) bool {
 // savedResume is what p saves to start again: the newest report a rule
 // trusts, from a process still in the pane, as the rule builds it.
 func (pj *jumper) savedResume(p *pane) *sessionResume {
-	if p.inTmux || len(p.resumes) == 0 || p.term == nil || !pj.resumeAllowed() {
+	if !p.local() || len(p.resumes) == 0 || p.term == nil || !pj.resumeAllowed() {
 		return nil
 	}
 	if time.Since(p.resumeAt) < resumeRecheck {

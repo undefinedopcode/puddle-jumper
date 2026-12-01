@@ -90,7 +90,7 @@ func TestTmuxSession(t *testing.T) {
 	// The client is sized from the room shown and the cell, less the
 	// frames of the widest window (two side by side).
 	s.setCell(10, 20)
-	s.setArea(1000, 600)
+	s.setAreaSize(1000, 600)
 	over := pj.tmuxOverflow(&s.windows[s.windowOf(one)].layout)
 	want := fmt.Sprintf("%dx%d", int((1000-over[0])/10), int((600-over[1])/20))
 	pump(t, pj, "the client size "+want, func() bool {

@@ -113,7 +113,7 @@ func (pj *jumper) session() sessionFile {
 			}
 		}
 		for i, t := range w.tabs {
-			if t.tmux != nil { // tmux has it; the attachment is saved
+			if t.remote != nil { // the session has it; the attachment is saved
 				if i < w.active {
 					ss.CurrentTab--
 				}

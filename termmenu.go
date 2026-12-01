@@ -9,8 +9,6 @@ import (
 
 	zp "github.com/undefinedopcode/zeropoint"
 	"github.com/undefinedopcode/zeropoint/desktop"
-
-	"github.com/undefinedopcode/puddle-jumper/tmux"
 )
 
 // The terminal's right-click menu, as PuddleJumper's: copy and paste,
@@ -113,8 +111,8 @@ func (pj *jumper) clearScrollback(t *tab, p *pane) {
 		return
 	}
 	p.term.Clear()
-	if t.tmux != nil && p.inTmux {
-		t.tmux.ctl.Command("clear-history -t "+tmux.Pane(p.tmuxPane), nil)
+	if t.remote != nil {
+		t.remote.clearHistory(p)
 	}
 }
 

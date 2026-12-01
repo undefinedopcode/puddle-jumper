@@ -93,7 +93,8 @@ type tab struct {
 	name   string   // given with Rename; "": the focused pane's title
 	notes  tabNotes // notifications and moving to the front (programs.go)
 
-	// A tmux window's (tmuxsession.go).
+	// A remote session's window (remote.go): tmux's (tmuxsession.go).
+	remote remoteSession
 	tmux   *tmuxSession
 	window int
 	layout *tmux.Layout
@@ -268,8 +269,8 @@ func (pj *jumper) show(i int) {
 	t := w.tabs[i]
 	t.unseen = false
 	pj.focus(t, t.focus)
-	if t.tmux != nil {
-		t.tmux.selectWindow(t) // another client sees the same
+	if t.remote != nil {
+		t.remote.selectWindow(t) // another client sees the same
 	}
 }
 
@@ -288,8 +289,8 @@ func (pj *jumper) split(vertical bool) error {
 		return nil
 	}
 	old := t.focus
-	if t.tmux != nil {
-		t.tmux.split(old, !vertical)
+	if t.remote != nil {
+		t.remote.split(old, !vertical)
 		return nil
 	}
 	p, err := pj.newPane(old.profile, dirOf(old)) // the new pane is like its neighbour
@@ -307,12 +308,8 @@ func (pj *jumper) split(vertical bool) error {
 // closePane closes a pane of tab t; its sibling takes the split's place.
 // The tab closes with its last pane.
 func (pj *jumper) closePane(t *tab, p *pane) {
-	if t.tmux != nil {
-		if len(t.root.leaves()) == 1 {
-			pj.closeTab(t)
-		} else {
-			t.tmux.killPane(p) // its going comes back as a layout
-		}
+	if t.remote != nil {
+		t.remote.closePane(t, p)
 		return
 	}
 	p.term.Close()
@@ -348,8 +345,8 @@ func (pj *jumper) closeTab(t *tab) {
 	if w == nil {
 		return
 	}
-	if t.tmux != nil {
-		pj.closeTmuxTab(t)
+	if t.remote != nil {
+		t.remote.closeTab(t)
 		return
 	}
 	pj.withdraw(t)
@@ -417,8 +414,8 @@ func (pj *jumper) command(id string) {
 	var err error
 	switch id {
 	case cmdNewTab:
-		if t := pj.current(); t != nil && t.tmux != nil {
-			t.tmux.newWindow() // a tmux window, as PuddleJumper does
+		if t := pj.current(); t != nil && t.remote != nil {
+			t.remote.newWindow() // the session's window, as PuddleJumper does
 			break
 		}
 		err = pj.newTab("")
@@ -582,15 +579,15 @@ func (pj *jumper) handle(ev zp.Event) {
 		}
 	case zp.FocusMoved:
 		if _, t, p := pj.paneOf(e.ID); p != nil && p.leaf() && t == pj.current() {
-			if t.tmux != nil && t.focus != p {
-				t.tmux.selectPane(p)
+			if t.remote != nil && t.focus != p {
+				t.remote.selectPane(p)
 			}
 			t.focus = p
 		}
 	case zp.Sized:
 		if w, i := pj.tabOf(e.ID); w != nil && strings.HasSuffix(e.ID, ".area") {
-			if t := w.tabs[i]; t.tmux != nil {
-				t.tmux.setArea(e.W, e.H)
+			if t := w.tabs[i]; t.remote != nil {
+				t.remote.setArea(t, e.W, e.H)
 			}
 		}
 	case zp.Dismiss:
@@ -625,8 +622,8 @@ func (pj *jumper) handle(ev zp.Event) {
 	case zp.TerminalStatus:
 		if _, t, p := pj.paneOf(e.ID); p != nil {
 			p.setStatus(e)
-			if t.tmux != nil {
-				t.tmux.statusReported(p)
+			if t.remote != nil {
+				t.remote.statusReported(p)
 			}
 		}
 	case zp.TerminalReset: // a reset program's records go
@@ -643,16 +640,16 @@ func (pj *jumper) handle(ev zp.Event) {
 		}
 	case zp.TerminalResized:
 		if tabID, ok := strings.CutSuffix(e.ID, ".probe"); ok {
-			if w, i := pj.tabOf(tabID); w != nil && w.tabs[i].tmux != nil {
+			if w, i := pj.tabOf(tabID); w != nil && w.tabs[i].remote != nil {
 				pj.cell = [2]float32{e.CellW, e.CellH}
-				w.tabs[i].tmux.setCell(e.CellW, e.CellH)
+				w.tabs[i].remote.setCell(e.CellW, e.CellH)
 			}
 		}
 		if _, t, p := pj.paneOf(e.ID); p != nil {
 			p.cols, p.rows = e.Cols, e.Rows
 			pj.cell = [2]float32{e.CellW, e.CellH}
-			if t.tmux != nil {
-				t.tmux.setCell(e.CellW, e.CellH)
+			if t.remote != nil {
+				t.remote.setCell(e.CellW, e.CellH)
 			}
 		}
 	case zp.TerminalTyped:
@@ -665,7 +662,7 @@ func (pj *jumper) handle(ev zp.Event) {
 			pj.win.RequestAttention()
 		}
 	case zp.TerminalExited:
-		if _, t, p := pj.paneOf(e.ID); p != nil && t.tmux == nil { // tmux says when its panes go
+		if _, t, p := pj.paneOf(e.ID); p != nil && t.remote == nil { // a session says when its panes go
 			pj.closePane(t, p)
 		}
 	case zp.Resize:

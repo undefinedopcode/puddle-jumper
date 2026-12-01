@@ -29,21 +29,10 @@ var groupBys = []zp.Option{
 }
 
 // cardGroup is the group a tab's card goes in: its key, name and icon.
-// Local tabs and tmux so far; ssh and Rex add their own.
+// A remote session's tabs go in its groups.
 func (pj *jumper) cardGroup(t *tab) (key, name string, icon *zp.IconImage) {
-	if s := t.tmux; s != nil {
-		switch pj.settings.GroupBy {
-		case "kind":
-			return "kind:tmux", "tmux", iconTmux
-		case "session":
-			return "session:tmux:" + s.label, s.label, iconTmux
-		case "host":
-			if s.host != "" {
-				return "host:" + s.host, s.host, iconTmux
-			}
-			return "host:", "This computer", iconLocal
-		}
-		return "", "", nil
+	if s := t.remote; s != nil {
+		return s.group(pj.settings.GroupBy)
 	}
 	switch pj.settings.GroupBy {
 	case "kind":
