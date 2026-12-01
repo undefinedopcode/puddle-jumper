@@ -48,8 +48,9 @@ type Settings struct {
 	// animations" turns motion off.
 	Effects             string `json:"effects"`
 	FollowReducedMotion bool   `json:"followReducedMotion"`
-	// Colours: the window's, "desktop" or "own"; UIFont its font ("":
-	// the desktop's).
+	// Colours: the window's: "desktop", "own", or the style's own (its
+	// platform's colours: "style" light or dark as the desktop is,
+	// "style-dark", "style-light"); UIFont its font ("": the desktop's).
 	Colours string `json:"windowColours"`
 	UIFont  string `json:"uiFont"`
 	// Look: the controls' and window buttons' shapes, a zeropoint look's
@@ -178,7 +179,9 @@ func (s *Settings) fix() {
 	if s.WindowLayout != "sidebar" {
 		s.WindowLayout = "toolbar"
 	}
-	if s.Colours != "own" {
+	switch s.Colours {
+	case "own", "style", "style-dark", "style-light":
+	default:
 		s.Colours = "desktop"
 	}
 	if _, ok := zp.ParseLook(s.Look); !ok && s.Look != "desktop" {

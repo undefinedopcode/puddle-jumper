@@ -11,8 +11,10 @@ import (
 )
 
 // The window's theme: the desktop's colours and fonts (zeropoint's
-// desktop.Appearance: Plasma's colour scheme, GNOME's Adwaita), or
-// PuddleJumper's own dark, as Settings › Appearance › Colours says, with
+// desktop.Appearance: Plasma's colour scheme, GNOME's Adwaita), the
+// style's own (macOS's, Windows', libadwaita's or Breeze's, light or
+// dark), or PuddleJumper's own dark, as Settings › Appearance › Colours
+// says, with
 // the interface font set there if any. It's the base the dialogs, menus,
 // toolbar and status bar are drawn in; the sidebar, cards and panes take
 // the terminal scheme's colours over it (chromeOf, paneChrome). It
@@ -46,20 +48,47 @@ func lookOf(s *Settings, desk desktop.Appearance, ok bool) zp.Look {
 }
 
 var colourChoices = []zp.Option{
-	{Value: "desktop", Label: "From the desktop"}, {Value: "own", Label: "PuddleJumper's own"},
+	{Value: "desktop", Label: "From the desktop"},
+	{Value: "style", Label: "From the style", Detail: "Light or dark as the desktop is"},
+	{Value: "style-dark", Label: "From the style, dark"},
+	{Value: "style-light", Label: "From the style, light"},
+	{Value: "own", Label: "PuddleJumper's own"},
+}
+
+// deskDark reports whether the desktop is dark: as it says, else as its
+// colour scheme is, else (unread) yes.
+func deskDark(desk desktop.Appearance, ok bool) bool {
+	switch {
+	case !ok:
+		return true
+	case desk.Scheme != desktop.NoPreference:
+		return desk.Scheme == desktop.Dark
+	case desk.Palette.Complete():
+		t := desk.Theme(&zp.DarkTheme)
+		return !t.IsLight()
+	}
+	return true
 }
 
 // baseTheme is the window's theme from the settings and the desktop's
 // appearance (ok: it was read).
 func baseTheme(s *Settings, desk desktop.Appearance, ok bool) zp.Theme {
 	look := lookOf(s, desk, ok)
-	t := zp.DarkTheme
+	base := zp.DarkTheme
+	own := s.Colours == "own"
+	switch s.Colours {
+	case "style":
+		base, own = look.Theme(deskDark(desk, ok)), true
+	case "style-dark", "style-light":
+		base, own = look.Theme(s.Colours == "style-dark"), true
+	}
+	t := base
 	if ok {
-		if s.Colours == "own" {
-			// Its colours, the desktop's fonts.
+		if own {
+			// Those colours, the desktop's fonts.
 			desk = desktop.Appearance{Font: desk.Font, Mono: desk.Mono}
 		}
-		t = desk.Theme(&zp.DarkTheme)
+		t = desk.Theme(&base)
 	}
 	if s.UIFont != "" {
 		t.Font = s.UIFont

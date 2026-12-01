@@ -114,3 +114,39 @@ func TestLookSetting(t *testing.T) {
 		t.Fatalf("unknown look kept: %q", s.Look)
 	}
 }
+
+// "From the style": the look's own colours, light or dark as the desktop
+// is (or as set), with the desktop's fonts.
+func TestStyleColours(t *testing.T) {
+	s := defaultSettings()
+	s.Look, s.Colours = "windows", "style"
+	light := breezeLight
+	light.Scheme = desktop.Light
+	th := baseTheme(s, light, true)
+	if want := zp.LookWindows.Theme(false); th.Window != want.Window || th.Accent != want.Accent || th.Look != zp.LookWindows {
+		t.Fatalf("light desktop: window %s accent %s", th.Window.Hex(), th.Accent.Hex())
+	}
+	if light.Font.Family != "" && th.Font != light.Font.Family {
+		t.Fatalf("font %q, not the desktop's %q", th.Font, light.Font.Family)
+	}
+	light.Scheme = desktop.NoPreference // then as its colour scheme is
+	if th := baseTheme(s, light, true); th.IsLight() != true {
+		t.Fatal("no preference, light scheme: dark")
+	}
+	if th := baseTheme(s, desktop.Appearance{}, false); th.IsLight() {
+		t.Fatal("unread: light")
+	}
+	s.Colours = "style-dark"
+	if th := baseTheme(s, light, true); th.Window != zp.LookWindows.Theme(true).Window {
+		t.Fatalf("style-dark: %s", th.Window.Hex())
+	}
+	s.Colours, s.Look = "style-light", "zeropoint"
+	if th := baseTheme(s, light, true); th.Window != zp.LightTheme.Window {
+		t.Fatalf("zeropoint's light: %s", th.Window.Hex())
+	}
+	s.Colours = "bogus"
+	s.fix()
+	if s.Colours != "desktop" {
+		t.Fatalf("unknown colours kept: %q", s.Colours)
+	}
+}
