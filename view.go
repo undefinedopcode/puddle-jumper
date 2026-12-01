@@ -88,8 +88,10 @@ func (pj *jumper) view() *zp.El {
 		TabsTrailing: pj.stripEnd(),
 		SidebarTheme: ct, SidebarBg: ct.Window, NoDivider: true,
 		Crossfade: cross,
+		// Toasts over the panes, below the bars; the palette over it all.
+		Toaster: pj.toaster(), Palette: pj.paletteView(),
 	}, zp.Col(panes, pj.statusBar(ct)).Grow(1)).Bg(ct.Window).Fg(ct.Text)
-	layers := []*zp.El{main, pj.toaster(), pj.prefsView(), pj.schemeEditor(), pj.spaceDialog(), pj.closeSpaceBox(), pj.renameDialog(), pj.paletteView(), pj.quitBox(), pj.tmuxCloseBox(), pj.rexCloseBox(), pj.rexConnectView()}
+	layers := []*zp.El{main, pj.prefsView(), pj.schemeEditor(), pj.spaceDialog(), pj.closeSpaceBox(), pj.renameDialog(), pj.quitBox(), pj.tmuxCloseBox(), pj.rexCloseBox(), pj.rexConnectView()}
 	layers = append(layers, pj.rexSessionBoxes()...)
 	layers = append(layers, pj.tmuxDialog(), pj.pasteBox(), pj.promptView())
 	layers = append(layers, pj.startAskView(), pj.stopAskView())
