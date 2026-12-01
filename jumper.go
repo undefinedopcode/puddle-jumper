@@ -126,11 +126,17 @@ type pendingPaste struct {
 type tab struct {
 	id     string
 	root   *pane
-	focus  *pane    // a leaf
-	glowed *pane    // the focus as last glowed for
-	unseen bool     // output since it was last shown
-	name   string   // given with Rename; "": the focused pane's title
-	notes  tabNotes // notifications and moving to the front (programs.go)
+	focus  *pane  // a leaf
+	glowed *pane  // the focus as last glowed for
+	bellN  int    // bells while it wasn't shown: its card's glow (effects.go)
+	blockN int    // times its program started waiting on you: its card's pulse
+	zoomN  int    // its zoom changed: its pop
+	zoomed string // its zoom as last seen
+	// wasBlocked and zoomSeen: as last seen, for blockN and zoomN.
+	wasBlocked, zoomSeen bool
+	unseen               bool     // output since it was last shown
+	name                 string   // given with Rename; "": the focused pane's title
+	notes                tabNotes // notifications and moving to the front (programs.go)
 
 	// A remote session's window (remote.go): tmux's (tmuxsession.go).
 	remote remoteSession
@@ -745,9 +751,12 @@ func (pj *jumper) handle(ev zp.Event) {
 			}
 		}
 	case zp.TerminalBell:
-		if _, t, _ := pj.paneOf(e.ID); t != nil && t != pj.current() {
-			pj.unseen(e.ID)
-			pj.win.RequestAttention()
+		if _, t, p := pj.paneOf(e.ID); t != nil {
+			pj.ringBell(t, p)
+			if t != pj.current() {
+				pj.unseen(e.ID)
+				pj.win.RequestAttention()
+			}
 		}
 	case zp.TerminalExited:
 		if _, t, p := pj.paneOf(e.ID); p != nil && t.remote == nil { // a session says when its panes go

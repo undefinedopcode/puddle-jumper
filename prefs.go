@@ -234,7 +234,10 @@ func (pj *jumper) appearancePage() *zp.El {
 			pj.field("Focused pane: a brighter frame, not the accent", "", zp.Switch(t, "set.quietfocus", "", s.QuietFocus)),
 		),
 		pj.section("Effects",
-			pj.field("Effects", "A glow round a pane as focus moves to it.", zp.Select(t, "set.effects", effectLevels, s.Effects).W(zp.Px(170))),
+			pj.field("Effects", "A glow round a pane as focus moves to it, a bell's in a pane in the background, and a pulse round a program waiting on you.", zp.Select(t, "set.effects", effectLevels, s.Effects).W(zp.Px(170))),
+			pj.field("Dim inactive panes", "The panes without the keyboard, a little darker.", zp.Switch(t, "set.diminactive", "", s.DimInactive)),
+			pj.field("Desaturate inactive panes", "And greyer. Each costs a little drawing every frame it changes.", zp.Switch(t, "set.desatinactive", "", s.DesatInactive)),
+			pj.field("Crossfade tabs", "Switching tabs fades from one to the other.", zp.Switch(t, "set.crossfadetabs", "", s.CrossfadeTabs)),
 			pj.field("Follow the desktop's \"no animations\"", "Motion is turned off, and effects are subtle at most.",
 				zp.Switch(t, "set.followreduced", "", s.FollowReducedMotion)),
 		),
@@ -679,6 +682,12 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			pj.change(func(s *Settings) { s.MarginFollows = e.On })
 		case "set.followreduced":
 			pj.change(func(s *Settings) { s.FollowReducedMotion = e.On })
+		case "set.diminactive":
+			pj.change(func(s *Settings) { s.DimInactive = e.On })
+		case "set.desatinactive":
+			pj.change(func(s *Settings) { s.DesatInactive = e.On })
+		case "set.crossfadetabs":
+			pj.change(func(s *Settings) { s.CrossfadeTabs = e.On })
 		case "set.quietfocus":
 			pj.change(func(s *Settings) { s.QuietFocus = e.On })
 		case "set.notify":

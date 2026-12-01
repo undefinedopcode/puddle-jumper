@@ -37,12 +37,14 @@ func (pj *jumper) view() *zp.El {
 	for wi, w := range pj.spaces {
 		for i, tb := range w.tabs {
 			noteFocusMove(tb)
+			noteBlocked(tb)
+			noteZoom(tb)
 			shown := wi == pj.cur && i == w.active
 			body := pj.paneView(tb, tb.root)
 			if tb.remote != nil {
 				body = tb.remote.view(tb)
 			}
-			b := zp.Col(body).ID(tb.id + ".body").Grow(1).Invisible(!shown)
+			b := zp.Col(body).ID(tb.id+".body").Grow(1).Invisible(!shown).Effect(countTrigger(tb.zoomN), zoomPop)
 			if tb.tmux == nil {
 				b.Padding(pj.glowPad()) // a tmux tab's is inside its clip (tmuxView)
 			}
@@ -67,17 +69,21 @@ func (pj *jumper) view() *zp.El {
 	// The same space on every side of the panes: the pane gap, or room
 	// for the focus glow to show whole, whichever is more.
 	edge := pj.paneEdge() - pj.glowPad() // each tab's body adds the rest
+	panes := zp.Stack(bodies...).ID("panes").Grow(1).Margin(edge)
+	if d := pj.crossfadeTabs(); d > 0 && pj.current() != nil {
+		panes.CrossfadeOn(pj.current().id, d)
+	}
 	var body *zp.El
 	if pj.sidebarShown() {
 		body = zp.Row(
 			sidebar,
 			pj.sidebarEdge(ct),
-			zp.Stack(bodies...).Grow(1).Margin(edge),
+			panes,
 		)
 	} else {
 		body = zp.Col(
 			pj.tabStrip(),
-			zp.Stack(bodies...).Grow(1).Margin(edge),
+			panes,
 		)
 	}
 	main := zp.Col(
@@ -257,6 +263,13 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 			border = t.Border.Mix(t.Text, 0.45)
 		}
 	}
+	var wait zp.Color // its program waits on you: a border in its colour
+	if r := tabStatus(tb); r != nil && r.state == zp.TermStatusBlocked && statusPane(tb, r) == p {
+		wait = statusColour(r, t.Accent)
+		if pj.settings.TintBlocked {
+			border = wait.WithAlpha(0.8)
+		}
+	}
 	term := pj.terminal(p)
 	if s := rexOf(tb); s != nil && s.keymap.loaded && p.rexBlock != "" {
 		term.CaptureKeys(true) // its keys go by the session's keymap
@@ -292,11 +305,18 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 		strip,
 		over,
 	).Class("pane").Grow(1).Padding(0, 4, 4, 4).
-		Bg(t.Surface).Radius(10).Border(1, border)
+		Bg(t.Surface).Radius(10).Border(1, border).Transition(t.Transition)
 	if focused {
 		pane.Class("active") // its buttons stay shown
+	} else if len(tb.root.leaves()) > 1 {
+		pj.inactive(pane)
 	}
-	return pane.Key(p.id+".frame").Effect(glowTrigger(p), focusGlow(t))
+	pulse := ""
+	if wait.A > 0 {
+		pulse = countTrigger(p.blockN)
+	}
+	return pane.Key(p.id+".frame").Effect(glowTrigger(p), focusGlow(t)).Effect(countTrigger(p.bellN), bellGlow()).
+		Effect(pulse, waitPulse(waitColour))
 }
 
 // edgeTheme is t for a pane in a full-screen program's colour bg: the
@@ -376,6 +396,11 @@ func (pj *jumper) cardState(card *zp.El, tb *tab, shown bool) {
 	t := pj.paneChrome(tb.focus)
 	fill := t.Surface
 	var tint zp.Color
+	pulse := "" // "" when it isn't waiting: the pulse stops
+	if blocked(tb) {
+		pulse = countTrigger(tb.blockN)
+	}
+	card.Effect(countTrigger(tb.bellN), bellGlow()).Effect(pulse, waitPulse(waitColour))
 	if pj.settings.TintBlocked && blocked(tb) { // cardstyle: a program waiting on you tints its card
 		tint = statusColour(tabStatus(tb), t.Accent)
 		fill = fill.Mix(tint, 0.28)

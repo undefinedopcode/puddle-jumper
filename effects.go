@@ -9,9 +9,17 @@ import (
 	"github.com/undefinedopcode/zeropoint/desktop"
 )
 
-// Effects (zeropoint's): a glow round a pane as focus moves to it, at the
-// level Settings › Appearance › Effects says; the desktop's "no
-// animations" turns motion off and the effects down.
+// Effects (zeropoint's), at the level Settings › Appearance › Effects
+// says; the desktop's "no animations" turns motion off and the effects
+// down:
+//   - a glow round a pane as focus moves to it;
+//   - the panes without the keyboard a little darker (and greyer, opt-in),
+//     changing as focus moves;
+//   - a bell in a pane in the background: a glow in the warning colour
+//     round it, and round its tab's card if that isn't shown;
+//   - a program waiting on you: its card and pane pulse three times,
+//     then keep a border in its colour (with Tint blocked tabs);
+//   - switching tabs crossfades; zooming a pane pops the tab.
 
 var effectLevels = []zp.Option{
 	{Value: "full", Label: "Full"}, {Value: "subtle", Label: "Subtle"}, {Value: "off", Label: "Off"},
@@ -29,11 +37,100 @@ func noteFocusMove(t *tab) {
 	t.glowed = t.focus
 }
 
-func glowTrigger(p *pane) string {
-	if p.glowN == 0 {
+func glowTrigger(p *pane) string { return countTrigger(p.glowN) }
+
+// countTrigger is an effect's trigger from a count: "" (none yet) at 0.
+func countTrigger(n int) string {
+	if n == 0 {
 		return ""
 	}
-	return strconv.Itoa(p.glowN)
+	return strconv.Itoa(n)
+}
+
+// ringBell is a bell in p: a glow round it if it's in the background
+// (not the pane you're typing in), and round its tab's card if that
+// isn't the tab shown.
+func (pj *jumper) ringBell(t *tab, p *pane) {
+	if t != pj.current() {
+		t.bellN++
+	}
+	if p != nil && (t != pj.current() || p != t.focus) {
+		p.bellN++
+	}
+}
+
+// bellColour is a bell's glow, and waitColour a program waiting's pulse:
+// the warning colour (statusColour's for blocked).
+var bellColour, waitColour = zp.Hex("#e8a317"), zp.Hex("#e8a317")
+
+func bellGlow() zp.Glow {
+	return zp.Glow{Color: bellColour.WithAlpha(0.9), Spread: 3, Blur: 12,
+		Rise: 60 * time.Millisecond, Hold: 160 * time.Millisecond, Decay: 420 * time.Millisecond}
+}
+
+// noteBlocked counts t's program starting to wait on you, for the pulse
+// round its card and its pane.
+func noteBlocked(t *tab) {
+	b := blocked(t)
+	if b && !t.wasBlocked {
+		t.blockN++
+		if p := statusPane(t, tabStatus(t)); p != nil {
+			p.blockN++
+		}
+	}
+	t.wasBlocked = b
+}
+
+// waitPulse is three pulses of c, a program waiting on you.
+func waitPulse(c zp.Color) zp.Pulse {
+	return zp.Pulse{Color: c.WithAlpha(0.85), Period: 900 * time.Millisecond, Times: 3, Spread: 2, Blur: 10}
+}
+
+// zoomPop: a tab's pane zoomed in or out.
+var zoomPop = zp.Pop{Scale: 1.015, Duration: 220 * time.Millisecond}
+
+// noteZoom counts t's zoom changing (a Rex window's zoomed pane), for its
+// pop.
+func noteZoom(t *tab) {
+	z := ""
+	if s := rexOf(t); s != nil {
+		if rw := s.windows[t.rexWindow]; rw != nil {
+			if rw.zoom != nil {
+				z = "z:" + rw.zoom.id
+			} else if rw.tiledZoom != nil {
+				z = "t:" + rw.tiledZoom.id
+			}
+		}
+	}
+	if z != t.zoomed && t.zoomSeen {
+		t.zoomN++
+	}
+	t.zoomed, t.zoomSeen = z, true
+}
+
+// inactive styles a pane without the keyboard (in a tab of more than
+// one): a little darker, and greyer if asked; less at Subtle, not at all
+// with effects off.
+func (pj *jumper) inactive(pane *zp.El) {
+	s := pj.settings
+	k := map[string]float32{"full": 1, "subtle": 0.6}[s.Effects]
+	if k == 0 {
+		return
+	}
+	if s.DimInactive {
+		pane.Dim(0.08 * k)
+	}
+	if s.DesatInactive {
+		pane.Saturation(1 - 0.6*k)
+	}
+}
+
+// crossfadeTabs is how long switching tabs fades for (0: it doesn't).
+func (pj *jumper) crossfadeTabs() time.Duration {
+	if !pj.settings.CrossfadeTabs || pj.settings.Effects == "off" {
+		return 0
+	}
+	return 120 * time.Millisecond
 }
 
 // glowRoom is the space round a pane the focus glow reaches into.
