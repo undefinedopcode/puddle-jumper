@@ -1081,7 +1081,9 @@ func (pj *jumper) tmuxView(tb *tab) *zp.El {
 	default:
 		content = zp.Col()
 	}
-	return zp.Col(content).ID(tb.id + ".area").ReportSize().Grow(1).MinW(zp.Px(0)).MinH(zp.Px(0)).Clip()
+	// The glow's room inside the clip: the panes go to the area's edges.
+	return zp.Col(content).ID(tb.id + ".area").ReportSize().Grow(1).MinW(zp.Px(0)).MinH(zp.Px(0)).Clip().
+		Padding(pj.glowPad())
 }
 
 // tmuxDivider is the cell between two of a layout's parts: dragged, it

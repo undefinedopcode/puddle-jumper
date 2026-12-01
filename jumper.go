@@ -665,7 +665,11 @@ func (pj *jumper) handle(ev zp.Event) {
 	case zp.Sized:
 		if w, i := pj.tabOf(e.ID); w != nil && strings.HasSuffix(e.ID, ".area") {
 			if t := w.tabs[i]; t.remote != nil {
-				t.remote.setArea(t, e.W, e.H)
+				pad := float32(0)
+				if t.tmux != nil {
+					pad = 2 * pj.glowPad() // inside its area (tmuxView)
+				}
+				t.remote.setArea(t, e.W-pad, e.H-pad)
 			}
 		}
 	case zp.Dismiss:

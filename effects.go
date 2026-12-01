@@ -48,6 +48,15 @@ func (pj *jumper) paneEdge() float32 {
 	return max(pj.settings.PaneGap, glowRoom)
 }
 
+// glowPad is the part of paneEdge inside each tab's body, where a body
+// that clips (a tmux tab's) still leaves the glow room.
+func (pj *jumper) glowPad() float32 {
+	if pj.settings.Effects == "off" {
+		return 0
+	}
+	return glowRoom
+}
+
 // focusGlow is about 300 ms of the accent round the pane, within
 // glowRoom.
 func focusGlow(t *zp.Theme) zp.Glow {

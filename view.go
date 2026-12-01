@@ -42,7 +42,11 @@ func (pj *jumper) view() *zp.El {
 			if tb.remote != nil {
 				body = tb.remote.view(tb)
 			}
-			bodies = append(bodies, zp.Col(body).ID(tb.id+".body").Grow(1).Invisible(!shown))
+			b := zp.Col(body).ID(tb.id + ".body").Grow(1).Invisible(!shown)
+			if tb.tmux == nil {
+				b.Padding(pj.glowPad()) // a tmux tab's is inside its clip (tmuxView)
+			}
+			bodies = append(bodies, b)
 		}
 	}
 	if len(pj.space().tabs) == 0 {
@@ -62,7 +66,7 @@ func (pj *jumper) view() *zp.El {
 	).W(zp.Px(pj.settings.SidebarWidth)).Shrink(0)
 	// The same space on every side of the panes: the pane gap, or room
 	// for the focus glow to show whole, whichever is more.
-	edge := pj.paneEdge()
+	edge := pj.paneEdge() - pj.glowPad() // each tab's body adds the rest
 	var body *zp.El
 	if pj.sidebarShown() {
 		body = zp.Row(
