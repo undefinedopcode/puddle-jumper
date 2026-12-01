@@ -69,8 +69,10 @@ func main() {
 		log.Fatal(err)
 	}
 	theme := zp.DarkTheme
+	reduced := false
 	if a, err := desktop.ReadAppearance(); err == nil {
 		theme = a.Theme(&zp.DarkTheme)
+		reduced = a.ReducedMotion
 	}
 	if _, ok := lookupScheme(settings.Scheme, &theme); !ok && *scheme != "" {
 		fmt.Fprintf(os.Stderr, "puddle-jumper: no color scheme %q\n", settings.Scheme)
@@ -78,13 +80,14 @@ func main() {
 	}
 
 	pj = &jumper{
-		app:      app,
-		theme:    &theme,
-		settings: settings,
-		file:     file,
-		override: override,
-		warned:   map[string]bool{},
-		posts:    make(chan func(), 8),
+		app:         app,
+		theme:       &theme,
+		settings:    settings,
+		file:        file,
+		override:    override,
+		warned:      map[string]bool{},
+		posts:       make(chan func(), 8),
+		deskReduced: reduced,
 	}
 	if len(flag.Args()) > 0 {
 		pj.cmd = flag.Args()
@@ -96,6 +99,8 @@ func main() {
 		Theme: &theme,
 	})
 	pj.win.SetStyleSheet(styleSheet(settings))
+	pj.applyEffects()
+	pj.watchReducedMotion()
 	// Reopen the last session, unless the command line says what to open.
 	tabsSet := false
 	flag.Visit(func(f *flag.Flag) { tabsSet = tabsSet || f.Name == "tabs" })

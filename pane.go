@@ -10,6 +10,7 @@ import (
 // pane is a node of a tab's layout: a terminal (a leaf), or a split of
 // two panes, side by side or (vertical) stacked.
 type pane struct {
+	glowN      int                   // focus moved to it this many times: its glow's trigger (effects.go)
 	edge       *zp.Color             // a full-screen program's background round its edges (TerminalEdge)
 	cols, rows int                   // its grid, as last sized
 	scrollback int                   // lines kept, as it was started with

@@ -42,6 +42,10 @@ type Settings struct {
 	// (the desktop's instead).
 	Toasts       string `json:"inWindowNotifications"`
 	ToastSeconds int    `json:"finishedNotificationSeconds"` // how long finished ones stay
+	// Effects: full, subtle or off; and whether the desktop's "no
+	// animations" turns motion off.
+	Effects             string `json:"effects"`
+	FollowReducedMotion bool   `json:"followReducedMotion"`
 
 	Reopen bool `json:"reopen"` // the last session's workspaces and tabs, at startup
 	// Programs that said how (OSC 7577) start again when they're reopened.
@@ -132,6 +136,7 @@ func defaultSettings() *Settings {
 		CursorBlink: "program", Padding: 8, PaneGap: 8, Scrollback: 10000,
 		CursorShape: "block", ScrollbarAt: "right", QuietAfter: 10,
 		NotifyStatus: true, TintBlocked: true, FloatBlocked: true, Toasts: "top-right", ToastSeconds: 6,
+		Effects: "full", FollowReducedMotion: true,
 		Italic: true, MarginFollows: true, QuietFocus: true,
 		ConfirmPaste: true, SidebarWidth: 220, Reopen: true, ResumePrograms: true, ConfirmClose: true, FrameColours: true,
 	}
@@ -151,6 +156,9 @@ func (s *Settings) fix() {
 	}
 	if s.Scheme == "" {
 		s.Scheme = d.Scheme
+	}
+	if s.Effects != "subtle" && s.Effects != "off" {
+		s.Effects = "full"
 	}
 	if !validCorner(s.Toasts) {
 		s.Toasts = d.Toasts

@@ -43,6 +43,7 @@ type jumper struct {
 	collapsed    map[string]bool       // the sidebar's folded groups, by key
 	chromes      map[string]*zp.Theme  // profiles' schemes' chrome, built as views need it
 	winFocused   bool                  // the window has the keyboard
+	deskReduced  bool                  // the desktop asks for no animations
 	notesWatched bool                  // listening for clicks on notifications
 	menuRuns     map[string]func()     // what the global menu's items run (menubar.go)
 	tmux         []*tmuxSession        // attached (tmuxsession.go)
@@ -126,6 +127,7 @@ type tab struct {
 	id     string
 	root   *pane
 	focus  *pane    // a leaf
+	glowed *pane    // the focus as last glowed for
 	unseen bool     // output since it was last shown
 	name   string   // given with Rename; "": the focused pane's title
 	notes  tabNotes // notifications and moving to the front (programs.go)

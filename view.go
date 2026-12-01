@@ -36,6 +36,7 @@ func (pj *jumper) view() *zp.El {
 	var bodies []*zp.El
 	for wi, w := range pj.spaces {
 		for i, tb := range w.tabs {
+			noteFocusMove(tb)
 			shown := wi == pj.cur && i == w.active
 			body := pj.paneView(tb, tb.root)
 			if tb.remote != nil {
@@ -291,7 +292,7 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 	if focused {
 		pane.Class("active") // its buttons stay shown
 	}
-	return pane
+	return pane.Key(p.id+".frame").Effect(glowTrigger(p), focusGlow(t))
 }
 
 // edgeTheme is t for a pane in a full-screen program's colour bg: the

@@ -54,6 +54,7 @@ func (pj *jumper) change(f func(s *Settings)) {
 	pj.prefs.dirty = true
 	if pj.win != nil {
 		pj.win.SetStyleSheet(styleSheet(pj.settings))
+		pj.applyEffects()
 	}
 }
 
@@ -231,6 +232,11 @@ func (pj *jumper) appearancePage() *zp.El {
 			pj.field("Margin follows a full-screen program's background", "An editor's colour fills the margin round it, and its pane's frame.",
 				zp.Switch(t, "set.marginfollows", "", s.MarginFollows)),
 			pj.field("Focused pane: a brighter frame, not the accent", "", zp.Switch(t, "set.quietfocus", "", s.QuietFocus)),
+		),
+		pj.section("Effects",
+			pj.field("Effects", "A glow round a pane as focus moves to it.", zp.Select(t, "set.effects", effectLevels, s.Effects).W(zp.Px(170))),
+			pj.field("Follow the desktop's \"no animations\"", "Motion is turned off, and effects are subtle at most.",
+				zp.Switch(t, "set.followreduced", "", s.FollowReducedMotion)),
 		),
 	)
 }
@@ -612,6 +618,8 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			pj.change(func(s *Settings) { s.CursorShape = e.Value })
 		case "set.scrollbar":
 			pj.change(func(s *Settings) { s.ScrollbarAt = e.Value })
+		case "set.effects":
+			pj.change(func(s *Settings) { s.Effects = e.Value })
 		case "set.toasts":
 			pj.change(func(s *Settings) { s.Toasts = e.Value })
 		case "set.tablayout":
@@ -669,6 +677,8 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			pj.change(func(s *Settings) { s.Italic = e.On })
 		case "set.marginfollows":
 			pj.change(func(s *Settings) { s.MarginFollows = e.On })
+		case "set.followreduced":
+			pj.change(func(s *Settings) { s.FollowReducedMotion = e.On })
 		case "set.quietfocus":
 			pj.change(func(s *Settings) { s.QuietFocus = e.On })
 		case "set.notify":
