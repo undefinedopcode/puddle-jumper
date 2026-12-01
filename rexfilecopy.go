@@ -40,10 +40,8 @@ type fileCopy struct {
 	done, total int64
 	cancel      context.CancelFunc
 	shown       bool // past its first moment
+	at          time.Time
 }
-
-// copyFailed is a copy's failure, shown until dismissed.
-type copyFailed struct{ what, err string }
 
 // rexOfPane is the session a Rex pane is from.
 func (pj *jumper) rexOfPane(p *pane) *rexSession {
@@ -182,15 +180,15 @@ func (pj *jumper) copyFromRex(s *rexSession, p *pane, given, localDir string, th
 func (pj *jumper) startCopy(s *rexSession, what string, run func(context.Context, *rex.Conn, rex.Progress) (string, error)) {
 	c := s.conn
 	if c == nil || s.ended {
-		pj.copyErr = &copyFailed{what: what, err: "not connected to the server"}
+		pj.copyFailed(what, "not connected to the server")
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	pj.copyGen++
-	fc := &fileCopy{id: pj.copyGen, what: what, cancel: cancel}
+	fc := &fileCopy{id: pj.copyGen, what: what, cancel: cancel, at: time.Now()}
 	pj.copies = append(pj.copies, fc)
 	pj.showStatus(what, 0)
-	// The box shows only if it takes a while.
+	// Its notification shows only if it takes a while.
 	time.AfterFunc(800*time.Millisecond, func() { pj.post(func() { fc.shown = true }) })
 	var told time.Time
 	progress := func(done, total int64) {
@@ -212,12 +210,13 @@ func (pj *jumper) startCopy(s *rexSession, what string, run func(context.Context
 			}
 			switch {
 			case err == nil:
-				pj.showStatus(said, 8*time.Second)
+				pj.showStatus("", 0)
+				pj.addNote(noteToast{title: said, kind: zp.ToastSuccess, timeout: pj.finishedFor()})
 			case errors.Is(err, rex.ErrCancelled):
 				pj.showStatus("Copy cancelled", 4*time.Second)
 			default:
 				pj.showStatus("", 0)
-				pj.copyErr = &copyFailed{what: what, err: err.Error()}
+				pj.copyFailed(what, err.Error())
 			}
 		})
 	}()
@@ -236,36 +235,9 @@ func (pj *jumper) askText(title, value, confirm string, done func(string)) {
 	}}
 }
 
-// copiesView is the copies' progress, at the bottom right, and a failure's
-// message.
-func (pj *jumper) copiesView() []*zp.El {
-	t := pj.theme
-	var boxes []*zp.El
-	for _, fc := range pj.copies {
-		if !fc.shown {
-			continue
-		}
-		frac := 0.0
-		if fc.total > 0 {
-			frac = float64(fc.done) / float64(fc.total)
-		}
-		boxes = append(boxes, zp.Col(
-			zp.Text(fc.what).Ellipsis().MinW(zp.Px(0)),
-			zp.Row(zp.ProgressBar(t, frac).Grow(1),
-				zp.Button(t, "copy."+strconv.Itoa(fc.id)+".cancel", "Cancel")).Gap(10).Align(zp.Center),
-		).Gap(8).Padding(12).W(zp.Px(360)).Bg(t.Surface).Radius(10).Border(1, t.Border).
-			Shadow(zp.Shadow{Y: 4, Blur: 16, Color: zp.Hex("#000000").WithAlpha(0.35)}))
-	}
-	layers := []*zp.El{}
-	if len(boxes) > 0 {
-		layers = append(layers, zp.Col(boxes...).Gap(8).Place(zp.End, zp.End).Margin(0, 16, 40, 0))
-	}
-	m := zp.Message{Title: "Copy Failed", Buttons: []zp.MessageButton{{ID: "copyfail.ok", Label: "OK", Kind: zp.ButtonPrimary, Default: true}}}
-	if f := pj.copyErr; f != nil {
-		m.Text = strings.TrimSuffix(f.what, "…")
-		m.Detail = f.err
-	}
-	return append(layers, zp.MessageBox(t, "copyfail", pj.copyErr != nil, m))
+// copyFailed says why a copy failed, until dismissed.
+func (pj *jumper) copyFailed(what, why string) {
+	pj.addNote(noteToast{title: "Copy failed", body: strings.TrimSuffix(what, "…") + ": " + why, kind: zp.ToastError})
 }
 
 // copyEvent handles the copies' buttons, and files dropped on a remote
@@ -273,20 +245,6 @@ func (pj *jumper) copiesView() []*zp.El {
 func (pj *jumper) copyEvent(ev zp.Event) bool {
 	switch e := ev.(type) {
 	case zp.Click:
-		if e.ID == "copyfail" || e.ID == "copyfail.ok" {
-			pj.copyErr = nil
-			pj.refocus()
-			return true
-		}
-		if rest, ok := strings.CutPrefix(e.ID, "copy."); ok && strings.HasSuffix(rest, ".cancel") {
-			id, _ := strconv.Atoi(strings.TrimSuffix(rest, ".cancel"))
-			for _, fc := range pj.copies {
-				if fc.id == id {
-					fc.cancel()
-				}
-			}
-			return true
-		}
 	case zp.Dropped:
 		_, _, p := pj.paneOf(e.ID)
 		if p == nil || !pj.dropsUpload(p) {

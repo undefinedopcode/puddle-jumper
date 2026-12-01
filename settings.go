@@ -38,6 +38,10 @@ type Settings struct {
 	NotifyStatus bool `json:"notifyProgramStatus"` // a notification when one needs you, finishes or fails
 	TintBlocked  bool `json:"tintBlockedTabs"`     // tint the tabs waiting on you
 	FloatBlocked bool `json:"floatBlockedTabs"`    // and move them to the front until answered
+	// Notifications in the window, while it's focused: a corner, or off
+	// (the desktop's instead).
+	Toasts       string `json:"inWindowNotifications"`
+	ToastSeconds int    `json:"finishedNotificationSeconds"` // how long finished ones stay
 
 	Reopen bool `json:"reopen"` // the last session's workspaces and tabs, at startup
 	// Programs that said how (OSC 7577) start again when they're reopened.
@@ -127,7 +131,7 @@ func defaultSettings() *Settings {
 		LineSpacing: 1, MinContrast: 1, Opacity: 1,
 		CursorBlink: "program", Padding: 8, PaneGap: 8, Scrollback: 10000,
 		CursorShape: "block", ScrollbarAt: "right", QuietAfter: 10,
-		NotifyStatus: true, TintBlocked: true, FloatBlocked: true,
+		NotifyStatus: true, TintBlocked: true, FloatBlocked: true, Toasts: "top-right", ToastSeconds: 6,
 		Italic: true, MarginFollows: true, QuietFocus: true,
 		ConfirmPaste: true, SidebarWidth: 220, Reopen: true, ResumePrograms: true, ConfirmClose: true, FrameColours: true,
 	}
@@ -147,6 +151,12 @@ func (s *Settings) fix() {
 	}
 	if s.Scheme == "" {
 		s.Scheme = d.Scheme
+	}
+	if !validCorner(s.Toasts) {
+		s.Toasts = d.Toasts
+	}
+	if s.ToastSeconds < 1 || s.ToastSeconds > 600 {
+		s.ToastSeconds = d.ToastSeconds
 	}
 	if s.LineSpacing < 0.5 || s.LineSpacing > 3 {
 		s.LineSpacing = 1

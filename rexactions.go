@@ -307,6 +307,10 @@ func (pj *jumper) scriptNotify(title, body string, p *pane, from *rexSession) er
 	if r := []rune(body); len(r) > 2000 {
 		body = string(r[:2000])
 	}
+	if pj.winFocused && pj.toastsOn() {
+		pj.addNote(noteToast{tab: tabID, title: title + " — " + pj.source(p, from), body: body, timeout: 8 * time.Second})
+		return nil
+	}
 	note := desktop.Notification{App: "PuddleJumper", Icon: "utilities-terminal",
 		Title: title + " — " + pj.source(p, from), Body: escapeMarkup(body), DesktopEntry: "puddle-jumper",
 		Actions: []desktop.Action{{ID: "default", Label: "Show"}}}

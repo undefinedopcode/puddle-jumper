@@ -135,9 +135,10 @@ func TestRexCopyActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	pump(t, pj, "the download", func() bool { return read(filepath.Join(downloads, "r.txt")) == "remote" && len(pj.copies) == 0 })
-	if !strings.HasPrefix(pj.statusMsg, "Copied to ") || pj.copyErr != nil {
-		t.Fatalf("status %q, %+v", pj.statusMsg, pj.copyErr)
+	if len(pj.notes) != 1 || !strings.HasPrefix(pj.notes[0].title, "Copied to ") || pj.notes[0].kind != zp.ToastSuccess {
+		t.Fatalf("notes %+v", pj.notes)
 	}
+	pj.dispatch(zp.ToastDismissed{ID: "toasts", Key: pj.notes[0].key})
 
 	pj.copyToRex(s, p, []string{filepath.Join(src, "l.txt")}, false, remote)
 	pump(t, pj, "the upload", func() bool { return read(filepath.Join(remote, "l.txt")) == "local" && len(pj.copies) == 0 })
@@ -156,9 +157,20 @@ func TestRexCopyActions(t *testing.T) {
 
 	// A failure is said.
 	pj.copyFromRex(s, p, filepath.Join(remote, "nothing"), back, nil)
-	pump(t, pj, "the failure", func() bool { return pj.copyErr != nil })
-	pj.dispatch(zp.Click{ID: "copyfail.ok"})
-	if pj.copyErr != nil {
+	failed := func() *noteToast {
+		for _, n := range pj.notes {
+			if n.kind == zp.ToastError {
+				return n
+			}
+		}
+		return nil
+	}
+	pump(t, pj, "the failure", func() bool { return failed() != nil })
+	if n := failed(); n.title != "Copy failed" || n.timeout != 0 {
+		t.Fatalf("failure %+v", n)
+	}
+	pj.dispatch(zp.ToastAction{ID: "toasts", Key: failed().key, Action: "dismiss"})
+	if failed() != nil {
 		t.Fatal("not dismissed")
 	}
 }

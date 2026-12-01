@@ -23,6 +23,8 @@ type tabNotes struct {
 	at      time.Time // when it was
 	id      uint32    // the desktop's notification, while it's up
 	pending bool      // a look again is due when the interval's over
+	toast   bool      // shown in the window instead (toasts.go)
+	toastAt time.Time // since when
 
 	// Moving it to the front (floatBlocked).
 	floated bool
@@ -52,7 +54,11 @@ func (pj *jumper) watchPrograms() {
 func (pj *jumper) notifyStatus(w *workspace, t *tab) {
 	n := &t.notes
 	r := tabStatus(t)
+	if pj.winFocused && t == pj.current() {
+		n.toast = false // looked at
+	}
 	if r == nil || rank(r) < 2 { // only what wants the user
+		n.toast = false
 		if n.what != "" {
 			n.what = ""
 			pj.withdraw(t)
@@ -67,6 +73,16 @@ func (pj *jumper) notifyStatus(w *workspace, t *tab) {
 		n.what = what // being looked at: no need
 		return
 	}
+	if pj.winFocused && pj.toastsOn() {
+		// In the window: the toast follows the status as it changes.
+		n.what = what
+		if !n.toast {
+			n.toast, n.toastAt = true, time.Now()
+		}
+		pj.withdraw(t) // never both
+		return
+	}
+	n.toast = false // the desktop's instead
 	if since := time.Since(n.at); since < notifyInterval {
 		if !n.pending {
 			n.pending = true
@@ -92,7 +108,13 @@ func (pj *jumper) notifyStatus(w *workspace, t *tab) {
 		Actions: []desktop.Action{{ID: "default", Label: "Show"}}}
 	if r.state == zp.TermStatusBlocked {
 		note.Urgency = desktop.UrgencyCritical
-		pj.win.RequestAttention() // the taskbar asks too
+		if pj.win != nil {
+			pj.win.RequestAttention() // the taskbar asks too
+		}
+	}
+	if pj.notify != nil {
+		pj.notify(note)
+		return
 	}
 	pj.watchNotifications()
 	id := t.id

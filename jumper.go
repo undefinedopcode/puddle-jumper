@@ -64,7 +64,8 @@ type jumper struct {
 	prompt    *rexPrompt  // a Rex action's question (rexactions.go)
 	copies    []*fileCopy // copies to and from Rex servers (rexfilecopy.go)
 	copyGen   int
-	copyErr   *copyFailed
+	notes     []*noteToast // notifications of our own, in the window (toasts.go)
+	noteGen   int
 	local     localServer // this computer's server (localserver.go)
 	askStart  *startAsk
 	shotSaves []shotSave // client.screenshot.save's, on their way
@@ -199,6 +200,7 @@ var shortcuts = []zp.Shortcut{
 	{ID: cmdFind, Key: 'f', Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdShotRegion, Key: 's', Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdShotTerm, Key: 'p', Mods: zp.ModCtrl | zp.ModShift},
+	{ID: cmdFocusToasts, Key: 'j', Mods: zp.ModCtrl | zp.ModShift},
 	// Not plain Ctrl+Q: that's micro's quit, and the shell's XON.
 	{ID: cmdQuit, Key: 'q', Mods: zp.ModCtrl | zp.ModShift},
 }
@@ -519,6 +521,8 @@ func (pj *jumper) command(id string) {
 		pj.closePane(t, t.focus)
 	case cmdFind:
 		pj.openFind(t)
+	case cmdFocusToasts:
+		pj.focusToasts()
 	case cmdShotRegion, cmdShotTerm:
 		pj.startShot(t, id == cmdShotRegion)
 	case cmdNextPane, cmdPrevPane:
@@ -591,7 +595,7 @@ func (pj *jumper) dispatch(ev zp.Event) {
 		pj.rexKey(k)
 		return
 	}
-	if pj.promptEvent(ev) || pj.copyEvent(ev) || pj.localEvent(ev) || pj.menuEvent(ev) || pj.tabsEvent(ev) || pj.termMenuEvent(ev) || pj.shotEvent(ev) || pj.findEvent(ev) || pj.tmuxCloseEvent(ev) || pj.rexPaneEvent(ev) || pj.rexOfflineEvent(ev) || pj.rexCloseEvent(ev) || pj.rexConnectEvent(ev) || pj.rexSessionEvent(ev) || pj.tmuxDragEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
+	if pj.promptEvent(ev) || pj.toastEvent(ev) || pj.copyEvent(ev) || pj.localEvent(ev) || pj.menuEvent(ev) || pj.tabsEvent(ev) || pj.termMenuEvent(ev) || pj.shotEvent(ev) || pj.findEvent(ev) || pj.tmuxCloseEvent(ev) || pj.rexPaneEvent(ev) || pj.rexOfflineEvent(ev) || pj.rexCloseEvent(ev) || pj.rexConnectEvent(ev) || pj.rexSessionEvent(ev) || pj.tmuxDragEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
 		return
 	}
 	pj.handle(ev)

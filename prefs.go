@@ -450,6 +450,12 @@ func (pj *jumper) windowPage() *zp.El {
 			zp.Text("For programs that say what they're doing (OSC 7501), such as Claude Code.").
 				Size(t.FontSize-1).Fg(t.TextDim),
 		),
+		pj.section("Notifications",
+			pj.field("In the window", "While it has the keyboard: a tab that needs you, finishes or fails, scripts' notices, and copies. Off: the desktop's notifications instead (copies still show here).",
+				zp.Select(t, "set.toasts", toastCorners, s.Toasts).W(zp.Px(170))),
+			pj.field("Finished ones stay for", "Waiting for you and failed stay until you act. "+keysOf(cmdFocusToasts)+" goes to the newest.",
+				zp.NumberInput(t, "set.toastsecs", float64(s.ToastSeconds), 1, 600, 1).Suffix("s")),
+		),
 		pj.section("Startup",
 			pj.field("Reopen workspaces and tabs", "Each pane starts a fresh shell where it was.", zp.Switch(t, "set.reopen", "", s.Reopen)),
 			pj.field("Start programs again that said how", "Claude Code, Codex and OpenCode come back where they were, as can others the rules in resume-rules.json trust. Never as root.",
@@ -606,6 +612,8 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			pj.change(func(s *Settings) { s.CursorShape = e.Value })
 		case "set.scrollbar":
 			pj.change(func(s *Settings) { s.ScrollbarAt = e.Value })
+		case "set.toasts":
+			pj.change(func(s *Settings) { s.Toasts = e.Value })
 		case "set.tablayout":
 			pj.change(func(s *Settings) { s.TabLayout = e.Value })
 		case "set.groupby":
@@ -634,6 +642,8 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			pj.change(func(s *Settings) { s.PaneGap = float32(v) })
 		case "set.scrollback":
 			pj.change(func(s *Settings) { s.Scrollback = int(v) })
+		case "set.toastsecs":
+			pj.change(func(s *Settings) { s.ToastSeconds = int(v) })
 		case "set.quietafter":
 			pj.change(func(s *Settings) { s.QuietAfter = int(v) })
 		case "set.sidebarw":
