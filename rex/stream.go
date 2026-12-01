@@ -66,6 +66,7 @@ type Stream struct {
 	exit    int
 	closed  bool
 	size    [4]int // the last size sent
+	theme   Object // the last colours sent
 	cancel  context.CancelFunc
 }
 
@@ -81,10 +82,12 @@ func OpenStream(c *Conn, session, block string) *Stream {
 }
 
 // SetConn moves the stream to a new control connection (after a
-// reconnect); the data stream carries on.
+// reconnect); the data stream carries on, or starts again. nil holds it:
+// the server is away, and it waits for the next.
 func (s *Stream) SetConn(c *Conn) {
 	s.mu.Lock()
 	s.conn = c
+	s.cond.Broadcast()
 	s.mu.Unlock()
 }
 
@@ -285,8 +288,27 @@ func (s *Stream) Resize(cols, rows, width, height int) error {
 // SetTheme tells the server the colours shown, so it can answer programs
 // asking (OSC 10, 11, 4): #rrggbb, and the palette as "N=rrggbb".
 func (s *Stream) SetTheme(fg, bg string, palette []string) {
+	theme := Object{"foreground": fg, "background": bg, "palette": palette}
+	s.mu.Lock()
+	s.theme = theme
+	s.mu.Unlock()
 	if c := s.control(); c != nil {
-		c.Go("com.superlogical.terminal.set_theme", s.target(Object{"foreground": fg, "background": bg, "palette": palette}), nil)
+		c.Go("com.superlogical.terminal.set_theme", s.target(theme), nil)
+	}
+}
+
+// resend tells a server that has the block afresh (restarted, say) the
+// size and colours it was last told.
+func (s *Stream) resend(c *Conn) {
+	s.mu.Lock()
+	size, theme := s.size, s.theme
+	s.mu.Unlock()
+	if size[0] > 0 && size[1] > 0 {
+		c.Go("com.superlogical.terminal.resize", s.target(Object{"columns": size[0], "rows": size[1],
+			"cell_width_px": size[2], "cell_height_px": size[3]}), nil)
+	}
+	if theme != nil {
+		c.Go("com.superlogical.terminal.set_theme", s.target(theme), nil)
 	}
 }
 
@@ -321,16 +343,29 @@ func (s *Stream) end(err error) {
 func (s *Stream) run(ctx context.Context) {
 	failed := 0
 	for ctx.Err() == nil {
+		// No connection: the server's away. Wait for the next.
 		s.mu.Lock()
+		if s.conn == nil {
+			for s.conn == nil && !s.closed {
+				s.cond.Wait()
+			}
+			failed = 0
+		}
 		resume := s.token != nil && time.Since(s.lostAt) < s.grace
+		c := s.conn
 		s.mu.Unlock()
+		if c == nil {
+			return // closed
+		}
 		var ws *websocket.Conn
 		var err error
 		if resume {
 			ws, err = s.resume(ctx)
 		}
 		if ws == nil {
-			ws, err = s.open(ctx)
+			if ws, err = s.open(ctx); err == nil {
+				s.resend(c)
+			}
 		}
 		if err != nil {
 			var rj *rejected

@@ -59,6 +59,17 @@ type rexSession struct {
 	focusing  int                  // focus asked for and not answered: views until then are stale
 	closedAt  time.Time            // a pane or window last closed here (Undo Close)
 	show      string               // a window to show once it's here (moved here)
+
+	// Offline (rexoffline.go).
+	connecting bool            // a connection on its way
+	offline    bool            // the server went away: waiting for it
+	restored   bool            // reopened from the last run: a server away is waited for
+	attempt    int             // tries since it went
+	retryAt    time.Time       // the next ("" once they've all failed)
+	retryGen   int             // the retry scheduled, so an older one's dropped
+	lastErr    error           // why the last failed
+	creates    []pendingCreate // lost with a connection, to send again
+	spare      *pane           // a layout with no block in it (it shouldn't happen)
 }
 
 type rexWindow struct {
@@ -69,6 +80,7 @@ type rexWindow struct {
 	zoom      *pane       // a block zoomed over the whole window
 	tiledZoom *pane       // one zoomed in the tiled layer (floats still over it)
 	area      [2]float32  // the tab's room, in pixels
+	blank     *pane       // its pane while it has none (waiting for the server)
 }
 
 // rexFloat is a floating layer: its panes, where it is (a fraction of the
@@ -101,6 +113,14 @@ func (pj *jumper) attachRexIn(ws *workspace, addr, session string) error {
 			return nil
 		}
 	}
+	s := pj.newRexSession(ws, addr, session, ep)
+	s.connecting = true
+	go s.connect(ep)
+	return nil
+}
+
+// newRexSession is a session not connected yet, in ws.
+func (pj *jumper) newRexSession(ws *workspace, addr, session string, ep client.Endpoint) *rexSession {
 	s := &rexSession{pj: pj, addr: addr, id: session, ws: ws, profile: pj.settings.DefaultProfile,
 		windows: map[string]*rexWindow{}, panes: map[string]*pane{}, streams: map[string]*rex.Stream{}, revision: -1,
 		splits: map[string]*pane{}, dragged: map[string]time.Time{}, resizing: map[string]bool{}}
@@ -109,8 +129,7 @@ func (pj *jumper) attachRexIn(ws *workspace, addr, session string) error {
 	}
 	s.trust = pj.trust()
 	pj.rex = append(pj.rex, s)
-	go s.connect(ep)
-	return nil
+	return s
 }
 
 // hostOfAddress is the host an address names, for showing.
@@ -147,12 +166,25 @@ func (pj *jumper) trust() *rex.Trust {
 func (s *rexSession) connect(ep client.Endpoint) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	fail := func(err error) {
-		s.pj.post(func() { s.end(err.Error()) })
+	// A failure to reach the server leaves a session it had (one attached
+	// before, or restored) waiting for it; anything else ends it.
+	fail := func(err error, away bool) {
+		s.pj.post(func() {
+			if s.ended {
+				return
+			}
+			s.connecting = false
+			if away && (s.offline || s.restored) {
+				s.goOffline(err)
+				return
+			}
+			s.end(err.Error())
+		})
 	}
 	c, err := rex.Dial(ctx, ep, rex.Options{Trust: s.trust})
 	if err != nil {
-		fail(err)
+		var u *rex.UntrustedError
+		fail(err, !errors.As(err, &u))
 		return
 	}
 	id := s.id
@@ -160,7 +192,7 @@ func (s *rexSession) connect(ep client.Endpoint) {
 		r, _, err := c.Create(ctx, "session.create", rex.Object{"initial_windows": []any{rex.Object{"layout": rexShell()}}})
 		if err != nil {
 			c.Close()
-			fail(fmt.Errorf("could not make a session: %w", err))
+			fail(fmt.Errorf("could not make a session: %w", err), false)
 			return
 		}
 		id, _ = r["session_id"].(string)
@@ -168,7 +200,14 @@ func (s *rexSession) connect(ep client.Endpoint) {
 	r, err := c.Call(ctx, "session.attach", rex.Object{"session_id": id})
 	if err != nil {
 		c.Close()
-		fail(fmt.Errorf("could not attach: %w", err))
+		switch code := rexCode(err); {
+		case code == "session_not_found" || code == "not_found":
+			fail(fmt.Errorf("the session is no longer on %s", s.where()), false)
+		case code == "":
+			fail(err, true) // the connection, not the server, failed
+		default:
+			fail(fmt.Errorf("could not attach: %w", err), false)
+		}
 		return
 	}
 	view, _ := r["view"].(map[string]any)
@@ -177,8 +216,7 @@ func (s *rexSession) connect(ep client.Endpoint) {
 			c.Close()
 			return
 		}
-		s.conn, s.id, s.attached = c, id, true
-		s.applyView(view)
+		s.attachedTo(c, id, view)
 	})
 	go s.events(c)
 }
@@ -211,7 +249,7 @@ func (s *rexSession) events(c *rex.Conn) {
 	err := c.Err()
 	s.pj.post(func() {
 		if s.conn == c && !s.ended {
-			s.end(fmt.Sprintf("the connection to %s ended (%v)", s.where(), err))
+			s.goOffline(err) // its tabs wait for the server
 		}
 	})
 }
@@ -318,6 +356,9 @@ func (s *rexSession) applyView(v map[string]any) {
 		if !seen[id] {
 			delete(s.windows, id)
 			s.pj.dropTab(rw.tab)
+			if rw.blank != nil && rw.blank.term != nil {
+				rw.blank.term.Close()
+			}
 		}
 	}
 	for b, p := range s.panes {
@@ -407,7 +448,10 @@ func (s *rexSession) layers(rw *rexWindow, w map[string]any, blocks, splits map[
 		root = n
 	}
 	if root == nil {
-		root = s.blank(nil)
+		root = s.blankFor(rw)
+	} else if rw.blank != nil {
+		rw.blank.term.Close() // its panes have come
+		rw.blank = nil
 	}
 	rw.tab.root = root
 	zoomed := func(k string) *pane {
@@ -559,7 +603,11 @@ func (s *rexSession) tree(l map[string]any, parent *pane, blocks, splits map[str
 				return s.tree(kid, parent, blocks, splits)
 			}
 		}
-		return s.blank(parent)
+		if s.spare == nil {
+			s.spare = s.blankPane()
+		}
+		s.spare.parent = parent
+		return s.spare
 	}
 	ratio, _ := sp["ratio"].(float64)
 	if ratio <= 0 || ratio >= 1 {
@@ -585,11 +633,6 @@ func (s *rexSession) tree(l map[string]any, parent *pane, blocks, splits map[str
 	n.a = s.tree(before, n, blocks, splits)
 	n.b = s.tree(after, n, blocks, splits)
 	return n
-}
-
-// blank is a pane with no block, for a layout that has none (it shouldn't).
-func (s *rexSession) blank(parent *pane) *pane {
-	return &pane{id: s.pj.id("pane"), profile: s.profile, parent: parent, inRex: true}
 }
 
 // paneFor is a block's pane, made (its stream opened) if it's new.
@@ -640,9 +683,16 @@ func (s *rexSession) end(reason string) {
 		return
 	}
 	s.ended = true
+	s.retryGen++ // no more tries
 	for id, rw := range s.windows {
 		delete(s.windows, id)
 		s.pj.dropTab(rw.tab)
+		if rw.blank != nil && rw.blank.term != nil {
+			rw.blank.term.Close()
+		}
+	}
+	if s.spare != nil && s.spare.term != nil {
+		s.spare.term.Close()
 	}
 	for b, p := range s.panes {
 		s.dropPane(b, p)
@@ -719,9 +769,20 @@ func (s *rexSession) create(method string, payload rex.Object) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		if _, _, err := c.Create(ctx, method, payload); err != nil {
-			s.pj.post(func() { s.pj.reportErr(fmt.Errorf("Rex %s: %w", method, err)) })
+		_, key, err := c.Create(ctx, method, payload)
+		if err == nil {
+			return
 		}
+		s.pj.post(func() {
+			// The connection went, not the server refusing: it may have
+			// been made, or not. Sent again with its key once back.
+			if rexCode(err) == "" && c.Has(rex.RevIdempotency) && !s.ended {
+				s.creates = append(s.creates, pendingCreate{method: method, payload: payload, key: key,
+					at: time.Now(), instance: c.InstanceID()})
+				return
+			}
+			s.pj.reportErr(fmt.Errorf("Rex %s: %w", method, err))
+		})
 	}()
 }
 
@@ -759,7 +820,10 @@ func (s *rexSession) focus(method string, payload rex.Object) {
 	payload["session_id"] = s.id
 	s.conn.Go(method, payload, func(rex.Object, error) {
 		s.pj.post(func() {
-			if s.focusing--; s.focusing == 0 {
+			if s.focusing > 0 {
+				s.focusing--
+			}
+			if s.focusing == 0 && s.attached {
 				s.fetchView() // the server's focus, as it now is
 			}
 		})
@@ -852,6 +916,14 @@ func (s *rexSession) clearHistory(*pane)       {} // the server's copy is its ow
 // view draws a window: its tiled layer, its floating layers over it, or
 // the block zoomed over the whole window.
 func (s *rexSession) view(t *tab) *zp.El {
+	body := s.layersView(t)
+	if s.offline || !s.attached {
+		return zp.Stack(body, s.offlineNote(t)).Grow(1)
+	}
+	return body
+}
+
+func (s *rexSession) layersView(t *tab) *zp.El {
 	rw := s.windows[t.rexWindow]
 	if rw == nil {
 		return s.pj.paneView(t, t.root)

@@ -35,6 +35,8 @@ type sessionSpace struct {
 	// tmux sessions attached in it, reattached if they're still running
 	// (PuddleJumper's: label and command; Host and Session ours).
 	Tmux []sessionTmux `json:"tmux,omitempty"`
+	// Rex sessions attached in it (or waiting for their server).
+	Rex []sessionRex `json:"rex,omitempty"`
 }
 
 type sessionTmux struct {
@@ -112,6 +114,7 @@ func (pj *jumper) session() sessionFile {
 				ss.Tmux = append(ss.Tmux, sessionTmux{Label: t.label, Command: t.argv, Host: t.host, Session: t.name})
 			}
 		}
+		ss.Rex = pj.rexSaved(w)
 		for i, t := range w.tabs {
 			if t.remote != nil { // the session has it; the attachment is saved
 				if i < w.active {
@@ -219,7 +222,7 @@ func readSession() (*sessionFile, string, error) {
 		cur := s.Current
 		running := runningTmux()
 		for i, w := range s.Workspaces {
-			if !hasLayouts(w) && !slices.ContainsFunc(w.Tmux, func(st sessionTmux) bool { return st.Host == "" && running(st.name()) }) {
+			if !hasLayouts(w) && len(w.Rex) == 0 && !slices.ContainsFunc(w.Tmux, func(st sessionTmux) bool { return st.Host == "" && running(st.name()) }) {
 				if i < s.Current {
 					cur--
 				}
@@ -285,6 +288,9 @@ func (pj *jumper) restoreSession() bool {
 				t.focus = ls[*a]
 			}
 			w.tabs = append(w.tabs, t)
+		}
+		for _, sr := range ss.Rex {
+			pj.restoreRex(w, sr)
 		}
 		w.active = max(0, min(ss.CurrentTab, len(w.tabs)-1))
 		pj.spaces = append(pj.spaces, w)
