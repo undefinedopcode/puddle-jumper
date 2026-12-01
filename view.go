@@ -85,7 +85,7 @@ func (pj *jumper) view() *zp.El {
 	}
 	main := zp.Shell(ft, pj.nav(true), zp.ShellOpts{
 		Layout: layout, State: pj.sidebarState(), TabsWhenClosed: true,
-		Title: pj.titleText(), Toolbar: pj.toolbar(ft),
+		Title: pj.barTitle(), Toolbar: pj.toolbar(ft),
 		// Full height, the Shell's toggle (at the sidebar's top, or the
 		// tabs' start); otherwise the toolbar has it.
 		NoToggle: layout != zp.ShellFullHeight, ToggleTooltip: "Thumbnail sidebar (" + keysOf(cmdToggleSidebar) + ")",
@@ -504,4 +504,13 @@ func shortDir(dir string) string {
 		}
 	}
 	return dir
+}
+
+// barTitle is the toolbar's title: the tab's, unless the desktop is
+// drawing the window's frame, whose title bar has it already.
+func (pj *jumper) barTitle() string {
+	if pj.win != nil && pj.win.ServerDecorated() {
+		return ""
+	}
+	return pj.titleText()
 }
