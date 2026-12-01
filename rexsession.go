@@ -1,0 +1,694 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	zp "github.com/undefinedopcode/zeropoint"
+	"github.com/undefinedopcode/zeropoint/ghostty"
+
+	"github.com/undefinedopcode/atlantis/pkg/client"
+
+	"github.com/undefinedopcode/puddle-jumper/rex"
+)
+
+// Rex sessions, as PuddleJumper's RexSession: a session on a Rex (or
+// atlantis) server, each of its windows a tab and each block in a
+// window's tiled layout a pane. The server's view is the truth: what's
+// done to the tabs is asked of the server, and the view it then gives
+// makes the tabs as they are.
+
+var iconRex = connection("rex-tab-icon")
+
+const rexShellFlavor = "com.superlogical.terminal.shell"
+
+// rexShell is the layout of a new pane: a shell.
+func rexShell() rex.Object { return rex.Object{"block": rex.Object{"flavor": rexShellFlavor}} }
+
+type rexSession struct {
+	pj      *jumper
+	addr    string // the server, as given
+	host    string // where it is, for the tab cards: "" for this computer
+	id      string // its session_id
+	label   string // its name
+	ws      *workspace
+	profile string // its panes' profile
+	conn    *rex.Conn
+	trust   *rex.Trust
+
+	// The app's goroutine's.
+	windows   map[string]*rexWindow
+	panes     map[string]*pane // by block
+	streams   map[string]*rex.Stream
+	revision  float64 // the last view's
+	active    string  // the server's active window, as last seen
+	attached  bool
+	ended     bool
+	viewing   bool // a view asked for
+	viewAgain bool // and another after it
+}
+
+type rexWindow struct {
+	tab   *tab
+	label string
+}
+
+var _ remoteSession = (*rexSession)(nil)
+
+// attachRex attaches to a session on a Rex server (a new one if session
+// is ""), its windows going in the current workspace as tabs.
+func (pj *jumper) attachRex(addr, session string) error {
+	return pj.attachRexIn(pj.space(), addr, session)
+}
+
+func (pj *jumper) attachRexIn(ws *workspace, addr, session string) error {
+	ep, err := rex.ParseAddress(addr)
+	if err != nil {
+		return err
+	}
+	for _, s := range pj.rex {
+		if s.addr == addr && s.id == session && session != "" && !s.ended {
+			if w := s.windows[s.active]; w != nil {
+				pj.goToTab(w.tab.id)
+			}
+			return nil
+		}
+	}
+	s := &rexSession{pj: pj, addr: addr, id: session, ws: ws, profile: pj.settings.DefaultProfile,
+		windows: map[string]*rexWindow{}, panes: map[string]*pane{}, streams: map[string]*rex.Stream{}, revision: -1}
+	if ep.Socket == "" {
+		s.host = hostOfAddress(addr)
+	}
+	s.trust = pj.trust()
+	pj.rex = append(pj.rex, s)
+	go s.connect(ep)
+	return nil
+}
+
+// hostOfAddress is the host an address names, for showing.
+func hostOfAddress(addr string) string {
+	h := addr
+	if _, rest, ok := strings.Cut(h, "://"); ok {
+		h = rest
+	}
+	if _, rest, ok := strings.Cut(h, "@"); ok {
+		h = rest
+	}
+	h, _, _ = strings.Cut(h, "/")
+	return h
+}
+
+// trust is the certificates trusted by their hash, loaded once.
+func (pj *jumper) trust() *rex.Trust {
+	if pj.rexTrust == nil {
+		dir, err := os.UserConfigDir()
+		if err != nil {
+			dir = os.TempDir()
+		}
+		t, err := rex.LoadTrust(filepath.Join(dir, "puddlejumper", "rex-trust.json"))
+		if err != nil {
+			log.Printf("puddle-jumper: %v", err)
+		}
+		pj.rexTrust = t
+	}
+	return pj.rexTrust
+}
+
+// connect connects, makes the session if there isn't one, and attaches
+// (from a goroutine of its own).
+func (s *rexSession) connect(ep client.Endpoint) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	fail := func(err error) {
+		s.pj.post(func() { s.end(err.Error()) })
+	}
+	c, err := rex.Dial(ctx, ep, rex.Options{Trust: s.trust})
+	if err != nil {
+		fail(err)
+		return
+	}
+	id := s.id
+	if id == "" {
+		r, _, err := c.Create(ctx, "session.create", rex.Object{"initial_windows": []any{rex.Object{"layout": rexShell()}}})
+		if err != nil {
+			c.Close()
+			fail(fmt.Errorf("could not make a session: %w", err))
+			return
+		}
+		id, _ = r["session_id"].(string)
+	}
+	r, err := c.Call(ctx, "session.attach", rex.Object{"session_id": id})
+	if err != nil {
+		c.Close()
+		fail(fmt.Errorf("could not attach: %w", err))
+		return
+	}
+	view, _ := r["view"].(map[string]any)
+	s.pj.post(func() {
+		if s.ended {
+			c.Close()
+			return
+		}
+		s.conn, s.id, s.attached = c, id, true
+		s.applyView(view)
+	})
+	go s.events(c)
+}
+
+// events hands the server's events to the app's goroutine, until the
+// connection ends.
+func (s *rexSession) events(c *rex.Conn) {
+	for e := range c.Events() {
+		outer, _ := e["payload"].(map[string]any)
+		kind, _ := outer["type"].(string)
+		body, _ := outer["payload"].(map[string]any)
+		switch kind {
+		case "session_event":
+			if body["session_id"] != s.id {
+				continue
+			}
+			ev, _ := body["event"].(map[string]any)
+			switch ev["type"] {
+			case "session_view_changed", "block_closed":
+				s.pj.post(s.fetchView)
+			case "session_destroyed":
+				s.pj.post(func() { s.end("") })
+			}
+		case "session_destroyed":
+			if body["session_id"] == s.id {
+				s.pj.post(func() { s.end("") })
+			}
+		}
+	}
+	err := c.Err()
+	s.pj.post(func() {
+		if s.conn == c && !s.ended {
+			s.end(fmt.Sprintf("the connection to %s ended (%v)", s.where(), err))
+		}
+	})
+}
+
+// where is the server, for messages.
+func (s *rexSession) where() string {
+	if s.host != "" {
+		return s.host
+	}
+	return "this computer's server"
+}
+
+// fetchView asks for the session's view, one request at a time.
+func (s *rexSession) fetchView() {
+	if s.ended || !s.attached {
+		return
+	}
+	if s.viewing {
+		s.viewAgain = true
+		return
+	}
+	s.viewing = true
+	c, id := s.conn, s.id
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		v, err := c.Call(ctx, "session.view", rex.Object{"session_id": id})
+		s.pj.post(func() {
+			s.viewing = false
+			if s.ended {
+				return
+			}
+			if err != nil {
+				if code := rexCode(err); code == "session_not_found" || code == "not_found" {
+					s.end("")
+				}
+				return
+			}
+			s.applyView(v)
+			if s.viewAgain {
+				s.viewAgain = false
+				s.fetchView()
+			}
+		})
+	}()
+}
+
+// applyView makes the tabs and panes as the view has them: windows and
+// blocks it no longer has go, new ones are made, and the server's active
+// window is shown if it changed.
+func (s *rexSession) applyView(v map[string]any) {
+	if v == nil {
+		return
+	}
+	rev, _ := v["revision"].(float64)
+	if rev < s.revision {
+		return // an older view than one applied
+	}
+	s.revision = rev
+	if l, ok := v["label"].(string); ok {
+		s.label = l
+	}
+	wins, _ := v["windows"].([]any)
+	seen := map[string]bool{}
+	blocks := map[string]bool{}
+	var order []*tab
+	for _, wv := range wins {
+		w, _ := wv.(map[string]any)
+		id, _ := w["window_id"].(string)
+		layout := tiledLayout(w)
+		if id == "" || layout == nil {
+			continue
+		}
+		seen[id] = true
+		rw := s.windows[id]
+		label, _ := w["label"].(string)
+		if rw == nil {
+			rw = &rexWindow{tab: &tab{id: s.pj.id("tab"), remote: s, rexWindow: id}}
+			s.windows[id] = rw
+		}
+		rw.label = label
+		rw.tab.name = label
+		if defaultLabel(label) {
+			rw.tab.name = "" // the focused pane's title, as a new tab's
+		}
+		t := rw.tab
+		focus := t.focus
+		t.root = s.tree(layout, nil, blocks)
+		if fb, _ := w["focused_block_id"].(string); fb != "" && s.panes[fb] != nil {
+			focus = s.panes[fb]
+		}
+		if focus == nil || t.root.find(focus.id) == nil {
+			focus = t.root.leaves()[0]
+		}
+		if t == s.pj.current() {
+			s.pj.focus(t, focus)
+		} else {
+			t.focus = focus
+		}
+		order = append(order, t)
+	}
+	for id, rw := range s.windows {
+		if !seen[id] {
+			delete(s.windows, id)
+			s.pj.dropTab(rw.tab)
+		}
+	}
+	for b, p := range s.panes {
+		if !blocks[b] {
+			s.dropPane(b, p)
+		}
+	}
+	s.placeTabs(order)
+	if a, _ := v["active_window_id"].(string); a != "" && a != s.active {
+		s.active = a
+		if rw := s.windows[a]; rw != nil {
+			s.activate(rw.tab)
+		}
+	}
+	if len(s.windows) == 0 {
+		s.end("")
+	}
+}
+
+// defaultLabel reports whether a window's label is the server's own
+// ("Window 6edd0540"), not one given.
+func defaultLabel(l string) bool {
+	id, ok := strings.CutPrefix(l, "Window ")
+	if !ok || len(id) != 8 {
+		return false
+	}
+	for _, c := range id {
+		if !strings.ContainsRune("0123456789abcdef", c) {
+			return false
+		}
+	}
+	return true
+}
+
+// tiledLayout is a window's tiled layer's layout.
+func tiledLayout(w map[string]any) map[string]any {
+	layers, _ := w["layers"].([]any)
+	for _, lv := range layers {
+		l, _ := lv.(map[string]any)
+		if l["kind"] == "tiled" {
+			layout, _ := l["layout"].(map[string]any)
+			return layout
+		}
+	}
+	return nil
+}
+
+// placeTabs puts the session's tabs in the view's order, in the places
+// its tabs have in the workspace (new ones at the end).
+func (s *rexSession) placeTabs(order []*tab) {
+	w := s.ws
+	var shown *tab
+	if w.active >= 0 && w.active < len(w.tabs) {
+		shown = w.tabs[w.active]
+	}
+	mine := map[*tab]bool{}
+	for _, t := range order {
+		mine[t] = true
+	}
+	var slots []int
+	for i, t := range w.tabs {
+		if mine[t] {
+			slots = append(slots, i)
+		}
+	}
+	for i, t := range order {
+		if i < len(slots) {
+			w.tabs[slots[i]] = t
+		} else {
+			w.tabs = append(w.tabs, t)
+		}
+	}
+	if shown != nil {
+		if i := slices.Index(w.tabs, shown); i >= 0 {
+			w.active = i
+		}
+	} else if len(w.tabs) > 0 {
+		w.active = 0
+		if w == s.pj.space() {
+			s.pj.show(0)
+		}
+	}
+}
+
+// activate shows t, the server's active window (in its workspace, if
+// that isn't the one shown).
+func (s *rexSession) activate(t *tab) {
+	i := slices.Index(s.ws.tabs, t)
+	if i < 0 {
+		return
+	}
+	if s.ws == s.pj.space() {
+		if s.ws.active != i {
+			s.ws.active = i
+			t.unseen = false
+			s.pj.focus(t, t.focus)
+		}
+	} else {
+		s.ws.active = i
+	}
+}
+
+// tree is a layout as the app's binary splits, the blocks in it noted.
+func (s *rexSession) tree(l map[string]any, parent *pane, blocks map[string]bool) *pane {
+	if b, _ := l["block_id"].(string); b != "" {
+		blocks[b] = true
+		p := s.paneFor(b)
+		p.parent = parent
+		return p
+	}
+	sp, _ := l["split"].(map[string]any)
+	before, _ := sp["before"].(map[string]any)
+	after, _ := sp["after"].(map[string]any)
+	if before == nil || after == nil {
+		// Not a split we know: the first block in it, if any.
+		for _, k := range []string{"before", "after"} {
+			if kid, _ := sp[k].(map[string]any); kid != nil {
+				return s.tree(kid, parent, blocks)
+			}
+		}
+		return s.blank(parent)
+	}
+	ratio, _ := sp["ratio"].(float64)
+	if ratio <= 0 || ratio >= 1 {
+		ratio = 0.5
+	}
+	n := &pane{id: s.pj.id("split"), vertical: sp["direction"] == "vertical", ratio: float32(ratio), parent: parent}
+	n.a = s.tree(before, n, blocks)
+	n.b = s.tree(after, n, blocks)
+	return n
+}
+
+// blank is a pane with no block, for a layout that has none (it shouldn't).
+func (s *rexSession) blank(parent *pane) *pane {
+	return &pane{id: s.pj.id("pane"), profile: s.profile, parent: parent, inRex: true}
+}
+
+// paneFor is a block's pane, made (its stream opened) if it's new.
+func (s *rexSession) paneFor(block string) *pane {
+	if p := s.panes[block]; p != nil {
+		return p
+	}
+	st := rex.OpenStream(s.conn, s.id, block)
+	term, err := ghostty.Start(ghostty.Options{Source: rexSource{st}, NoReplies: true, Scrollback: s.pj.settings.Scrollback})
+	if err != nil {
+		log.Printf("puddle-jumper: Rex block %s: %v", block, err)
+	}
+	p := &pane{id: s.pj.id("pane"), profile: s.profile, term: term, rexBlock: block, inRex: true,
+		scrollback: s.pj.settings.Scrollback}
+	s.panes[block] = p
+	s.streams[block] = st
+	s.sendTheme(p, st)
+	return p
+}
+
+// sendTheme tells the server the pane's colours: it answers programs'
+// colour queries itself.
+func (s *rexSession) sendTheme(p *pane, st *rex.Stream) {
+	cs := s.pj.scheme(s.pj.settings.resolve(p.profile).scheme)
+	var palette []string
+	for i, c := range cs.Palette {
+		palette = append(palette, fmt.Sprintf("%d=%s", i, strings.TrimPrefix(c.Hex(), "#")))
+	}
+	st.SetTheme(cs.Foreground.Hex(), cs.Background.Hex(), palette)
+}
+
+// dropPane closes a block's pane: the server no longer has it.
+func (s *rexSession) dropPane(block string, p *pane) {
+	delete(s.panes, block)
+	if st := s.streams[block]; st != nil {
+		st.Close()
+		delete(s.streams, block)
+	}
+	if p.term != nil {
+		p.term.Close()
+	}
+}
+
+// end lets the session go: its tabs and panes, and the connection.
+// reason, if any, is reported.
+func (s *rexSession) end(reason string) {
+	if s.ended {
+		return
+	}
+	s.ended = true
+	for id, rw := range s.windows {
+		delete(s.windows, id)
+		s.pj.dropTab(rw.tab)
+	}
+	for b, p := range s.panes {
+		s.dropPane(b, p)
+	}
+	if s.conn != nil {
+		s.conn.Close()
+	}
+	if i := slices.Index(s.pj.rex, s); i >= 0 {
+		s.pj.rex = slices.Delete(s.pj.rex, i, i+1)
+	}
+	if reason != "" {
+		s.pj.reportErr(errors.New("Rex: " + reason))
+	}
+}
+
+// detach leaves the session running on the server. done is closed once
+// the server has heard (or a short wait has passed).
+func (s *rexSession) detach() (done chan struct{}) {
+	done = make(chan struct{})
+	c, id := s.conn, s.id
+	s.conn = nil // end leaves it to this
+	s.end("")
+	if c == nil {
+		close(done)
+		return done
+	}
+	go func() {
+		defer close(done)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		c.Call(ctx, "session.detach", rex.Object{"session_id": id})
+		c.Close()
+	}()
+	return done
+}
+
+// destroy ends the session on the server, and its programs.
+func (s *rexSession) destroy() {
+	if c := s.conn; c != nil {
+		c.Go("session.destroy", rex.Object{"session_id": s.id}, nil)
+	}
+}
+
+func rexCode(err error) string { return client.Code(err) }
+
+// What the user does to a Rex tab, asked of the server: the view it then
+// gives does it.
+
+// call sends a request without waiting; a refusal is reported.
+func (s *rexSession) call(method string, payload rex.Object) {
+	if s.conn == nil || s.ended {
+		return
+	}
+	payload["session_id"] = s.id
+	s.conn.Go(method, payload, func(_ rex.Object, err error) {
+		if err != nil {
+			s.pj.post(func() { s.pj.reportErr(fmt.Errorf("Rex %s: %w", method, err)) })
+		}
+	})
+}
+
+// create sends a request that makes something, with an idempotency key.
+func (s *rexSession) create(method string, payload rex.Object) {
+	if s.conn == nil || s.ended {
+		return
+	}
+	payload["session_id"] = s.id
+	c := s.conn
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if _, _, err := c.Create(ctx, method, payload); err != nil {
+			s.pj.post(func() { s.pj.reportErr(fmt.Errorf("Rex %s: %w", method, err)) })
+		}
+	}()
+}
+
+func (s *rexSession) windowOf(t *tab) string {
+	if t.remote == remoteSession(s) {
+		return t.rexWindow
+	}
+	return ""
+}
+
+func (s *rexSession) newWindow() {
+	s.create("session.new_window", rex.Object{"layout": rexShell(), "focus": true})
+}
+
+func (s *rexSession) selectWindow(t *tab) {
+	if w := s.windowOf(t); w != "" && w != s.active {
+		s.active = w
+		s.call("session.focus_window", rex.Object{"window_id": w})
+	}
+}
+
+func (s *rexSession) selectPane(p *pane) {
+	if p.rexBlock != "" {
+		s.call("session.focus_block", rex.Object{"block_id": p.rexBlock})
+	}
+}
+
+func (s *rexSession) split(p *pane, across bool) {
+	if p == nil || p.rexBlock == "" {
+		return
+	}
+	dir := "vertical"
+	if across {
+		dir = "horizontal"
+	}
+	s.create("session.new_split", rex.Object{"anchor_id": p.rexBlock, "direction": dir, "side": "after",
+		"layout": rexShell(), "focus": true})
+}
+
+func (s *rexSession) closePane(t *tab, p *pane) {
+	if len(t.root.leaves()) == 1 {
+		s.closeTab(t)
+		return
+	}
+	s.call("block.close", rex.Object{"block_id": p.rexBlock, "undoable": true})
+}
+
+// closeTab closes a window; the session's last asks first (End Session,
+// or Detach).
+func (s *rexSession) closeTab(t *tab) {
+	if len(s.windows) > 1 {
+		s.closeWindow(t)
+		return
+	}
+	s.pj.rexClosing = t
+}
+
+func (s *rexSession) closeWindow(t *tab) {
+	if w := s.windowOf(t); w != "" {
+		s.call("session.close_window", rex.Object{"window_id": w, "undoable": true})
+	}
+}
+
+func (s *rexSession) rename(t *tab, name string) {
+	if w := s.windowOf(t); w != "" {
+		s.call("session.set_window_label", rex.Object{"window_id": w, "label": name})
+	}
+}
+
+// The panes size themselves: each terminal tells the server its size.
+func (s *rexSession) setArea(*tab, float32, float32) {}
+func (s *rexSession) setCell(float32, float32)       {}
+func (s *rexSession) statusReported(*pane)           {}
+func (s *rexSession) clearHistory(*pane)             {} // the server's copy is its own
+
+func (s *rexSession) view(t *tab) *zp.El { return s.pj.paneView(t, t.root) }
+
+func (s *rexSession) detail() string {
+	d := "Rex " + s.label
+	if s.host != "" {
+		d += " · " + s.host
+	}
+	return d
+}
+
+func (s *rexSession) group(by string) (key, name string, icon *zp.IconImage) {
+	switch by {
+	case "kind":
+		return "kind:rex", "Rex", iconRex
+	case "session":
+		return "session:rex:" + s.addr + "/" + s.id, s.label, iconRex
+	case "host":
+		if s.host != "" {
+			return "host:" + s.host, s.host, iconRex
+		}
+		return "host:", "This computer", iconLocal
+	}
+	return "", "", nil
+}
+
+// rexCloseBox asks before closing a session's last window.
+func (pj *jumper) rexCloseBox() *zp.El {
+	m := zp.Message{Title: "Close the Rex session?", Buttons: []zp.MessageButton{
+		{ID: "rexclose.cancel", Label: "Cancel"},
+		{ID: "rexclose.end", Label: "End Session", Kind: zp.ButtonDanger},
+		{ID: "rexclose.detach", Label: "Detach", Default: true},
+	}}
+	if t := pj.rexClosing; t != nil {
+		if s, ok := t.remote.(*rexSession); ok {
+			m.Text = fmt.Sprintf("This is the last window of Rex session %s: closing it ends the session, "+
+				"and the programs in it. Detach to leave it running on %s.", s.label, s.where())
+		}
+	}
+	return zp.MessageBox(pj.theme, "rexclose.box", pj.rexClosing != nil, m)
+}
+
+func (pj *jumper) rexCloseEvent(ev zp.Event) bool {
+	e, ok := ev.(zp.Click)
+	if !ok || pj.rexClosing == nil || !strings.HasPrefix(e.ID, "rexclose.") {
+		return false
+	}
+	t := pj.rexClosing
+	pj.rexClosing = nil
+	if s, ok := t.remote.(*rexSession); ok {
+		switch e.ID {
+		case "rexclose.end":
+			s.destroy()
+		case "rexclose.detach":
+			s.detach()
+		}
+	}
+	pj.refocus()
+	return true
+}

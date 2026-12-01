@@ -59,9 +59,23 @@ func (pj *jumper) closeSpace(w *workspace) {
 	if i < 0 || len(pj.spaces) == 1 {
 		return
 	}
+	// Its sessions are left running, detached.
+	for _, s := range slices.Clone(pj.tmux) {
+		if s.ws == w && !s.ended {
+			s.detach()
+			s.end("")
+		}
+	}
+	for _, s := range slices.Clone(pj.rex) {
+		if s.ws == w {
+			s.detach()
+		}
+	}
 	for _, t := range w.tabs {
 		for _, p := range t.root.leaves() {
-			p.term.Close()
+			if p.term != nil {
+				p.term.Close()
+			}
 		}
 	}
 	pj.spaces = slices.Delete(pj.spaces, i, i+1)

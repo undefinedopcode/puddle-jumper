@@ -10,6 +10,7 @@ import (
 	zp "github.com/undefinedopcode/zeropoint"
 	"github.com/undefinedopcode/zeropoint/ghostty"
 
+	"github.com/undefinedopcode/puddle-jumper/rex"
 	"github.com/undefinedopcode/puddle-jumper/tmux"
 )
 
@@ -43,6 +44,9 @@ type jumper struct {
 	menuRuns     map[string]func()    // what the global menu's items run (menubar.go)
 	tmux         []*tmuxSession       // attached (tmuxsession.go)
 	tmuxClosing  *tab                 // asking before closing a session's last window
+	rex          []*rexSession        // attached (rexsession.go)
+	rexClosing   *tab                 // asking before closing a Rex session's last window
+	rexTrust     *rex.Trust           // certificates trusted by hash, loaded when first wanted
 	tmuxList     []string             // this computer's tmux sessions, for the menu
 	tmuxEdit     *tmuxDraft           // the New Session / Connect to Host dialog
 	dragging     *tmuxDrag            // a tmux divider being dragged
@@ -98,6 +102,8 @@ type tab struct {
 	tmux   *tmuxSession
 	window int
 	layout *tmux.Layout
+	// Rex's (rexsession.go).
+	rexWindow string
 }
 
 const (
@@ -372,10 +378,19 @@ func (pj *jumper) closeTab(t *tab) {
 }
 
 func (pj *jumper) closeAll() {
+	var detached []chan struct{}
+	for _, s := range slices.Clone(pj.rex) {
+		detached = append(detached, s.detach())
+	}
+	for _, d := range detached {
+		<-d
+	}
 	for _, w := range pj.spaces {
 		for _, t := range w.tabs {
 			for _, p := range t.root.leaves() {
-				p.term.Close()
+				if p.term != nil {
+					p.term.Close()
+				}
 			}
 		}
 	}
@@ -521,7 +536,7 @@ func (pj *jumper) run() {
 			}
 			ev = e
 		}
-		if pj.menuEvent(ev) || pj.tabsEvent(ev) || pj.termMenuEvent(ev) || pj.shotEvent(ev) || pj.findEvent(ev) || pj.tmuxCloseEvent(ev) || pj.tmuxDragEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
+		if pj.menuEvent(ev) || pj.tabsEvent(ev) || pj.termMenuEvent(ev) || pj.shotEvent(ev) || pj.findEvent(ev) || pj.tmuxCloseEvent(ev) || pj.rexCloseEvent(ev) || pj.tmuxDragEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
 			continue
 		}
 		pj.handle(ev)

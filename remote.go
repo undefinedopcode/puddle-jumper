@@ -87,4 +87,4 @@ func (s *tmuxSession) clearHistory(p *pane) {
 
 // local reports whether p's program is this computer's, started by the
 // app (not a tmux or Rex pane's).
-func (p *pane) local() bool { return !p.inTmux }
+func (p *pane) local() bool { return !p.inTmux && !p.inRex }

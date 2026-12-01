@@ -39,5 +39,8 @@ func protocolIcon(p *pane) *zp.IconImage {
 	if p != nil && p.inTmux {
 		return iconTmux
 	}
+	if p != nil && p.inRex {
+		return iconRex
+	}
 	return iconLocal
 }
