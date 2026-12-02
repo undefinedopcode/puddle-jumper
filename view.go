@@ -387,37 +387,37 @@ func (pj *jumper) card(tb *tab, shown bool) *zp.El {
 			// What it is: the program running, and where.
 			zp.Text(tabDetail(tb)).Size(11).Fg(t.TextDim).Ellipsis().MinW(zp.Px(0)).Margin(0, 0, 0, 20),
 		).Gap(1),
-	).ID(tb.id+".card").Class("card").Gap(6).Padding(cardPad).Radius(6).Border(2, zp.Transparent).Cursor(zp.CursorPointer).
-		Bg(t.Surface).Transition(t.Transition / 2)
+	).ID(tb.id+".card").Class("card").Gap(6).Padding(cardPad).Radius(8).Cursor(zp.CursorPointer).
+		Transition(t.Transition / 2)
 	pj.cardState(card, tb, shown)
 	return card
 }
 
-// cardState styles a card, full or compact, for being the shown tab's
-// (tinted and outlined in the accent) or not (lifted on hover), and
-// gives it its menu.
+// cardState styles a card, full or compact, as zeropoint's tabs are (the
+// shown tab's raised, the others plain until hovered; TabLook), tinted
+// while its program waits on you, and gives it its menu.
 func (pj *jumper) cardState(card *zp.El, tb *tab, shown bool) {
-	t := pj.paneChrome(tb.focus)
-	fill := t.Surface
-	var tint zp.Color
+	ct := pj.ct
+	if ct == nil {
+		ct = pj.chrome()
+	}
 	pulse := "" // "" when it isn't waiting: the pulse stops
 	if blocked(tb) {
 		pulse = countTrigger(tb.blockN)
 	}
 	card.Effect(countTrigger(tb.bellN), bellGlow()).Effect(pulse, waitPulse(waitColour))
-	if pj.settings.TintBlocked && blocked(tb) { // cardstyle: a program waiting on you tints its card
-		tint = statusColour(tabStatus(tb), t.Accent)
-		fill = fill.Mix(tint, 0.28)
-		card.Bg(fill).Border(2, tint.WithAlpha(0.8))
-	}
-	if shown {
-		card.Bg(fill.Mix(t.Accent, 0.22)).Border(2, t.Accent)
-	} else {
-		hover := t.Window.Mix(t.Text, 0.12) // cardstyle: 12% over the surface when hovered
-		if tint.A > 0 {
-			hover = hover.Mix(tint, 0.28)
+	zp.TabLook(ct, card, shown)
+	if pj.settings.TintBlocked && blocked(tb) { // a program waiting on you tints its card
+		tint := statusColour(tabStatus(tb), ct.Accent)
+		base := ct.Window
+		if shown {
+			base = ct.Surface
 		}
-		card.Hover(func(s *zp.Style) { s.Background = hover })
+		card.Bg(base.Mix(tint, 0.28)).Border(1, tint.WithAlpha(0.8))
+		if !shown {
+			hover := ct.Hover.Mix(tint, 0.28)
+			card.Hover(func(s *zp.Style) { s.Background = hover })
+		}
 	}
 	card.ContextMenu(func() *zp.El { return pj.cardMenu(tb) })
 }
