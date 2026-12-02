@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -47,16 +48,29 @@ func lookOf(s *Settings, desk desktop.Appearance, ok bool) zp.Look {
 	return l
 }
 
-var frameChoices = []zp.Option{
-	{Value: "own", Label: "PuddleJumper's"}, {Value: "desktop", Label: "The desktop's"},
+var frameChoices = frameOptions(runtime.GOOS)
+
+// frameOptions is the choices of title bar on goos: on a Mac also
+// PuddleJumper's with the Mac's own window buttons in it.
+func frameOptions(goos string) []zp.Option {
+	o := []zp.Option{{Value: "own", Label: "PuddleJumper's"}}
+	if goos == "darwin" {
+		o = append(o, zp.Option{Value: "native", Label: "PuddleJumper's, with the Mac's buttons"})
+	}
+	return append(o, zp.Option{Value: "desktop", Label: "The desktop's"})
 }
 
-// applyFrame asks for the compositor's title bar and border, or none, as
-// the settings say, when that's changed.
+// applyFrame asks for the compositor's title bar and border, or none,
+// and the system's window buttons or PuddleJumper's, as the settings
+// say, when that's changed.
 func (pj *jumper) applyFrame() {
 	if want := pj.settings.Frame == "desktop"; want != pj.serverFrame {
 		pj.serverFrame = want
 		pj.win.SetServerDecorations(want)
+	}
+	if want := pj.settings.Frame == "native"; want != pj.nativeFrame {
+		pj.nativeFrame = want
+		pj.win.SetNativeButtons(want)
 	}
 }
 

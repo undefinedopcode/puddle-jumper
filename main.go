@@ -95,8 +95,9 @@ func main() {
 		Width: settings.Window.Width, Height: settings.Window.Height,
 		MinWidth: 480, MinHeight: 300, Maximized: settings.Window.Maximized,
 		Theme: &theme, ServerDecorations: settings.Frame == "desktop",
+		NativeButtons: settings.Frame == "native",
 	})
-	pj.serverFrame = settings.Frame == "desktop"
+	pj.serverFrame, pj.nativeFrame = settings.Frame == "desktop", settings.Frame == "native"
 	pj.win.SetStyleSheet(styleSheet(settings))
 	if deskErr == nil {
 		pj.win.SetButtonLayout(desk.Buttons()) // the desktop's side for them

@@ -190,3 +190,24 @@ func TestFrameSetting(t *testing.T) {
 		t.Fatal("desktop not kept")
 	}
 }
+
+// The Mac's buttons are a choice on a Mac only; the setting keeps them
+// anywhere (a settings file shared between machines).
+func TestFrameChoices(t *testing.T) {
+	has := func(goos string) bool {
+		for _, o := range frameOptions(goos) {
+			if o.Value == "native" {
+				return true
+			}
+		}
+		return false
+	}
+	if !has("darwin") || has("linux") {
+		t.Fatal("native frame offered wrongly")
+	}
+	s := Settings{Frame: "native"}
+	s.fix()
+	if s.Frame != "native" {
+		t.Fatalf("frame %q", s.Frame)
+	}
+}

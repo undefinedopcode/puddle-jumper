@@ -203,7 +203,7 @@ func (pj *jumper) prefsSettings() []zp.Setting {
 			Description: "For dialogs, menus and the bars: the desktop's colour scheme, or the style's own (macOS's, Windows', GNOME's or Breeze's) in the desktop's accent. The sidebar and panes take the terminal scheme's.",
 			Value:       s.Colours, Default: d.Colours, Options: colourChoices},
 		{ID: "set.frame", Page: "appearance", Section: "Window", Label: "Title bar and border", Keywords: []string{"frame", "decorations", "server-side", "csd", "ssd", "titlebar", "kwin"},
-			Description: "PuddleJumper's, or the desktop's own (Plasma's). GNOME has none to lend, so it's PuddleJumper's there.",
+			Description: "PuddleJumper's (on a Mac, also with the Mac's own window buttons in it), or the desktop's own (Plasma's, the Mac's). GNOME has none to lend, so it's PuddleJumper's there.",
 			Value:       s.Frame, Default: d.Frame, Options: frameChoices},
 		{ID: "set.look", Page: "appearance", Section: "Window", Label: "Style", Keywords: []string{"look", "shape", "macos", "windows", "gnome", "breeze", "buttons"},
 			Description: "The shapes of the buttons, fields and switches, and the window's buttons. The colours stay as set above, unless they're the style's.",

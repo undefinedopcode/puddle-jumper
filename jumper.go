@@ -51,6 +51,7 @@ type jumper struct {
 	winFocused   bool                  // the window has the keyboard
 	deskReduced  bool                  // the desktop asks for no animations
 	serverFrame  bool                  // the compositor's frame asked for (Settings.Frame)
+	nativeFrame  bool                  // the system's window buttons asked for (Settings.Frame)
 	desk         desktop.Appearance    // the desktop's appearance (theme.go)
 	deskOK       bool                  // desk was read
 	notesWatched bool                  // listening for clicks on notifications

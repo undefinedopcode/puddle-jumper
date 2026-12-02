@@ -57,9 +57,10 @@ type Settings struct {
 	// name ("zeropoint", "mac", ...) or "desktop" (the nearest the
 	// desktop's).
 	Look string `json:"look"`
-	// Frame: the window's title bar and border, "own" (PuddleJumper's)
-	// or "desktop" (the compositor's, where it has them: Plasma, not
-	// GNOME).
+	// Frame: the window's title bar and border, "own" (PuddleJumper's),
+	// "native" (PuddleJumper's, with the Mac's own window buttons in it;
+	// elsewhere as "own") or "desktop" (the compositor's, where it has
+	// them: Plasma, not GNOME).
 	Frame string `json:"windowFrame"`
 	// WindowLayout: "toolbar" (the toolbar spans the window's top, the
 	// sidebar below it) or "sidebar" (the sidebar runs the window's
@@ -180,7 +181,7 @@ func (s *Settings) fix() {
 	if s.Scheme == "" {
 		s.Scheme = d.Scheme
 	}
-	if s.Frame != "desktop" {
+	if s.Frame != "desktop" && s.Frame != "native" {
 		s.Frame = "own"
 	}
 	if s.WindowLayout != "sidebar" {
