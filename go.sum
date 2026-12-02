@@ -96,6 +96,8 @@ github.com/undefinedopcode/zeropoint v0.0.0-20261202220937-eb4a6b96d6e8 h1:ErjsB
 github.com/undefinedopcode/zeropoint v0.0.0-20261202220937-eb4a6b96d6e8/go.mod h1:MobP5BpZZm3rTKUkJqSyfoM4dESYhgfEiVA/OrQQ6rc=
 github.com/undefinedopcode/zeropoint v0.0.0-20261202222531-50806e02aef2 h1:9RjyXw18K9EgGPndJcLay0dODbuveF9+0LsDOT0ncu0=
 github.com/undefinedopcode/zeropoint v0.0.0-20261202222531-50806e02aef2/go.mod h1:MobP5BpZZm3rTKUkJqSyfoM4dESYhgfEiVA/OrQQ6rc=
+github.com/undefinedopcode/zeropoint v0.0.0-20261202223737-945d4c8d15b1 h1:rdhMw8hMH1YMEk6rXi5kJxvTE+Bw8YnTZ2FuLonVdGY=
+github.com/undefinedopcode/zeropoint v0.0.0-20261202223737-945d4c8d15b1/go.mod h1:MobP5BpZZm3rTKUkJqSyfoM4dESYhgfEiVA/OrQQ6rc=
 github.com/x448/float16 v0.8.4 h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=
 github.com/x448/float16 v0.8.4/go.mod h1:14CWIYCyZA/cWjXOioeEpHeN/83MdbZDRQHoFcYsOfg=
 github.com/yuin/gopher-lua v1.1.2 h1:yF/FjE3hD65tBbt0VXLE13HWS9h34fdzJmrWRXwobGA=
