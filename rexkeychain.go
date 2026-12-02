@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"runtime"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -130,7 +131,11 @@ func (k secretService) remove(key string) error {
 
 // openBrowser shows a page in the desktop's browser.
 func openBrowser(url string) error {
-	cmd := exec.Command("xdg-open", url)
+	opener := "xdg-open"
+	if runtime.GOOS == "darwin" {
+		opener = "open"
+	}
+	cmd := exec.Command(opener, url)
 	if err := cmd.Start(); err != nil {
 		return err
 	}

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=PuddleJumper
+GenericName=Terminal Emulator
+Comment=A terminal for local shells, tmux and Rex sessions
+Exec=puddle-jumper
+Icon=puddle-jumper
+Terminal=false
+Categories=System;TerminalEmulator;
+Keywords=terminal;shell;console;command;tmux;rex;
+StartupNotify=true
+StartupWMClass=puddle-jumper

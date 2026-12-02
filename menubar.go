@@ -34,6 +34,11 @@ func (pj *jumper) menuBar() ([]zp.MenuBarItem, map[string]func()) {
 		it.Disabled = off
 		return it
 	}
+	// role: where macOS shows it (its app menu); elsewhere where it is.
+	role := func(it zp.MenuBarItem, r zp.MenuBarRole) zp.MenuBarItem {
+		it.Role = r
+		return it
+	}
 	sep := zp.MenuBarItem{Separator: true}
 	t := pj.current()
 	none := t == nil
@@ -66,7 +71,7 @@ func (pj *jumper) menuBar() ([]zp.MenuBarItem, map[string]func()) {
 			}
 		}), needy == nil),
 		sep,
-		cmd(cmdSettings, "&Settings…"),
+		role(cmd(cmdSettings, "&Settings…"), zp.MenuRoleSettings),
 		sep,
 		cmd(cmdQuit, "&Quit"),
 	}}
@@ -145,6 +150,8 @@ func (pj *jumper) menuBar() ([]zp.MenuBarItem, map[string]func()) {
 	servers := pj.serversMenu(item)
 	help := zp.MenuBarItem{Label: "&Help", Items: []zp.MenuBarItem{
 		cmd(cmdPalette, "Command &Palette…"),
+		sep,
+		role(cmd(cmdAbout, "&About PuddleJumper"), zp.MenuRoleAbout),
 	}}
 	return []zp.MenuBarItem{file, edit, view, ws, servers, tmuxMenu, help}, runs
 }

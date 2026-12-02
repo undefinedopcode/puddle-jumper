@@ -1,6 +1,6 @@
 # PuddleJumper
 
-A terminal for Linux (Wayland), built on
+A terminal for Linux (Wayland) and macOS, built on
 [zeropoint](https://github.com/undefinedopcode/zeropoint) and libghostty: tabs
 of split terminal panes, each tab with a live thumbnail in a sidebar.
 
@@ -18,6 +18,17 @@ eval "$(bash "$(go list -m -f '{{.Dir}}' github.com/undefinedopcode/zeropoint)/s
 go build -tags ghostty .
 ./puddle-jumper
 ```
+
+To have the desktop list it (and show its icon on its windows), install
+its launcher and icon for your user; the launcher runs the binary built
+here, so rebuilding needs no reinstall:
+
+```sh
+scripts/install-desktop.sh            # --uninstall takes them away
+```
+
+On a Mac, `scripts/bundle-mac.sh` builds `bin/PuddleJumper.app`, with its
+icon, ready for `/Applications`.
 
 To work on zeropoint at the same time, add a `go.work` (ignored by git)
 pointing at its checkout:

@@ -71,6 +71,7 @@ func (pj *jumper) palEntries() []palEntry {
 	cmd(cmdFilterTabs, "Filter Tabs…", "Window", "search find sidebar cards")
 	cmd(cmdFocusToasts, "Go to Notification", "Window", "toast notice focus")
 	cmd(cmdShortcuts, "Keyboard Shortcuts", "Window", "keys help cheat sheet")
+	cmd(cmdAbout, "About PuddleJumper", "App", "version help credits")
 	cmd(cmdPrevPane, "Previous Pane", "Pane", "focus")
 
 	add("ws.new", "New Workspace…", "Workspace", "create", func() {
