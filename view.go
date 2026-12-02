@@ -387,7 +387,7 @@ func (pj *jumper) card(tb *tab, shown bool) *zp.El {
 			// What it is: the program running, and where.
 			zp.Text(tabDetail(tb)).Size(11).Fg(t.TextDim).Ellipsis().MinW(zp.Px(0)).Margin(0, 0, 0, 20),
 		).Gap(1),
-	).ID(tb.id+".card").Class("card").Gap(6).Padding(cardPad).Radius(8).Cursor(zp.CursorPointer).
+	).ID(tb.id + ".card").Class("card").Gap(6).Padding(cardPad).Radius(8).Cursor(zp.CursorPointer).
 		Transition(t.Transition / 2)
 	pj.cardState(card, tb, shown)
 	return card

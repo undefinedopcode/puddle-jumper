@@ -177,7 +177,7 @@ func (pj *jumper) compactCard(tb *tab, shown bool) *zp.El {
 		).Gap(3).Grow(1).MinW(zp.Px(0)),
 		zp.IconButton(t, tb.id+".close-tab", zp.IconClose).Size(12).
 			Class("card-close").Transition(t.Transition).Tooltip("Close tab (Ctrl+Shift+W)"),
-	).ID(tb.id+".card").Class("card").Align(zp.Center).Gap(8).Padding(6).Radius(8).
+	).ID(tb.id + ".card").Class("card").Align(zp.Center).Gap(8).Padding(6).Radius(8).
 		Cursor(zp.CursorPointer).Transition(t.Transition / 2).
 		Tooltip(tip)
 	pj.cardState(card, tb, shown)
