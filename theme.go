@@ -36,9 +36,12 @@ var lookChoices = func() []zp.Option {
 }()
 
 // lookOf is the look the settings name: "desktop", the desktop's
-// nearest (zeropoint's if it wasn't read).
+// nearest (zeropoint's if it wasn't read; on a Mac, its version's).
 func lookOf(s *Settings, desk desktop.Appearance, ok bool) zp.Look {
 	if s.Look == "desktop" {
+		if runtime.GOOS == "darwin" {
+			return zp.PlatformLook()
+		}
 		if !ok {
 			return zp.LookZeropoint
 		}
