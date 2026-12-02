@@ -160,14 +160,10 @@ func (pj *jumper) paletteView() *zp.El {
 		p = &palState{}
 	}
 	spec := zp.PaletteSpec{Placeholder: "Type to find an action", Query: p.query, Selected: p.selected,
-		Empty: "No matching actions"}
+		Empty: "No matching actions", Footer: "↑↓ Move    ↵ Run    Esc Close"}
 	if pj.pal != nil {
 		for _, e := range palMatches(pj.palEntries(), p.query) {
-			hint := e.category
-			if e.keys != "" {
-				hint += "    " + e.keys
-			}
-			spec.Items = append(spec.Items, zp.PaletteItem{Key: e.key, Label: e.title, Hint: hint})
+			spec.Items = append(spec.Items, zp.PaletteItem{Key: e.key, Label: e.title, Category: e.category, Keys: e.keys})
 		}
 		if len(spec.Items) > 0 && !hasItem(spec.Items, p.selected) {
 			spec.Selected = spec.Items[0].Key
