@@ -12,11 +12,6 @@ import (
 // zeropoint opens and closes it (El.ContextMenu); its items' clicks are
 // for the tab it opened on.
 
-type renameDraft struct {
-	tab  *tab
-	text string
-}
-
 // cardMenu is the menu for tb's card.
 func (pj *jumper) cardMenu(tb *tab) *zp.El {
 	t := pj.theme
@@ -43,21 +38,6 @@ func (pj *jumper) cardMenu(tb *tab) *zp.El {
 	items = append(items, pj.rexNewOn(tb)...)
 	items = append(items, pj.rexCardMenu(tb)...)
 	return zp.Menu(t, items...).MinW(zp.Px(220))
-}
-
-// renameDialog asks for a tab's name.
-func (pj *jumper) renameDialog() *zp.El {
-	t := pj.theme
-	d := pj.renaming
-	if d == nil {
-		d = &renameDraft{}
-	}
-	body := zp.Col(
-		zp.Text("Rename Tab").Bold().Size(t.FontSize+2),
-		zp.TextInput(t, "rename.text", d.text).Placeholder("Empty: follow the terminal's title").AutoFocus(),
-		zp.Row(zp.Spacer(), zp.Button(t, "rename.cancel", "Cancel"), zp.PrimaryButton(t, "rename.ok", "Rename")).Gap(8).Margin(6, 0, 0, 0),
-	).Gap(12).W(zp.Px(380))
-	return zp.Modal(t, "rename.dialog", pj.renaming != nil, body)
 }
 
 // moveTab moves t to workspace to, at its end; to's shown tab stays.
@@ -93,31 +73,12 @@ func (pj *jumper) cardEvent(ev zp.Event) bool {
 		if w, i := pj.tabOf(e.ID); w != nil {
 			pj.cardMenuFor = w.tabs[i]
 		}
-	case zp.TextChanged:
-		if pj.renaming == nil || e.ID != "rename.text" {
-			return false
-		}
-		pj.renaming.text = e.Text
-	case zp.Submit:
-		if pj.renaming == nil || e.ID != "rename.text" {
-			return false
-		}
-		pj.finishRename()
 	case zp.Click:
 		if e.Button == zp.ButtonMiddle && strings.HasSuffix(e.ID, ".card") {
 			// Closes it, as PuddleJumper's cards and tabs do.
 			if w, i := pj.tabOf(e.ID); w != nil {
 				pj.closeTab(w.tabs[i])
 			}
-			return true
-		}
-		switch e.ID {
-		case "rename.ok":
-			pj.finishRename()
-			return true
-		case "rename.cancel", "rename.dialog":
-			pj.renaming = nil
-			pj.refocus()
 			return true
 		}
 		tb := pj.cardMenuFor
@@ -131,7 +92,7 @@ func (pj *jumper) cardEvent(ev zp.Event) bool {
 		}
 		switch id := e.ID; {
 		case id == "cm.rename":
-			pj.renaming = &renameDraft{tab: tb, text: tb.name}
+			pj.askRename(tb, tb.name)
 		case id == "cm.close":
 			pj.closeTab(tb)
 		case id == "cm.others":
@@ -160,15 +121,20 @@ func (pj *jumper) cardEvent(ev zp.Event) bool {
 	return true
 }
 
-func (pj *jumper) finishRename() {
-	if d := pj.renaming; d != nil {
-		name := strings.TrimSpace(d.text)
-		if s := d.tab.remote; s != nil {
-			s.rename(d.tab, name) // the session names it
-		} else {
-			d.tab.name = name
-		}
+// askRename asks for a tab's name, text to start with: empty, it follows
+// its terminal's title.
+func (pj *jumper) askRename(tb *tab, text string) {
+	pj.ask(question{title: "Rename Tab", value: text, confirm: "Rename", forTab: tb,
+		placeholder: "Empty: follow the terminal's title",
+		done:        func(text, _ string) { pj.renameTab(tb, text) }})
+}
+
+// renameTab names a tab: "", it follows its terminal's title.
+func (pj *jumper) renameTab(tb *tab, name string) {
+	name = strings.TrimSpace(name)
+	if s := tb.remote; s != nil {
+		s.rename(tb, name) // the session names it
+	} else {
+		tb.name = name
 	}
-	pj.renaming = nil
-	pj.refocus()
 }

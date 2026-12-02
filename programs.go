@@ -132,8 +132,11 @@ func (pj *jumper) notifyStatus(w *workspace, t *tab) {
 	}()
 }
 
-// withdraw takes t's notification away.
+// withdraw takes what is about t away: its notification, a question.
 func (pj *jumper) withdraw(t *tab) {
+	if p := pj.prompt; p != nil && p.forTab == t { // a question about it (Rename Tab)
+		pj.prompt = nil
+	}
 	if id := t.notes.id; id != 0 {
 		t.notes.id = 0
 		go desktop.CloseNotification(id)

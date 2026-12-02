@@ -197,8 +197,7 @@ func (pj *jumper) clientAction(name string, args map[string]any, p *pane, from *
 			}
 		}
 		if t != nil {
-			pj.renaming = &renameDraft{tab: t, text: strings.TrimSpace(title)}
-			pj.finishRename()
+			pj.renameTab(t, title)
 		}
 		return true, nil
 	case "client.colorscheme.set", "client.profile.apply":
@@ -700,6 +699,11 @@ type rexPrompt struct {
 	selected   string
 	items      []promptItem
 	local      func(rex.Object) // the app's own question: its answer (s and call unset)
+	// The app's own questions also have these.
+	note        string // what to type, under the title
+	placeholder string
+	cancelled   func() // Esc, or a click outside
+	forTab      *tab   // a question about a tab: gone when it closes
 }
 
 type promptItem struct {
@@ -776,6 +780,8 @@ func (pj *jumper) answerPrompt(answer rex.Object) {
 	case p.local != nil: // the app's own question
 		if answer["cancelled"] != true {
 			p.local(answer)
+		} else if p.cancelled != nil {
+			p.cancelled()
 		}
 	default:
 		p.s.replyCall(p.call, answer, nil)
@@ -804,7 +810,7 @@ func (pj *jumper) promptView() *zp.El {
 	if p == nil {
 		return zp.Palette(pj.theme, "rexprompt", false, zp.PaletteSpec{})
 	}
-	spec := zp.PaletteSpec{Title: p.title, Query: p.query, Selected: p.selected}
+	spec := zp.PaletteSpec{Title: p.title, Note: p.note, Query: p.query, Selected: p.selected, Placeholder: p.placeholder}
 	use := func() zp.PaletteItem {
 		it := zp.PaletteItem{Key: "use", Label: "Use “" + p.query + "”"}
 		if !p.pick && p.confirm != "" {
@@ -817,7 +823,9 @@ func (pj *jumper) promptView() *zp.El {
 		spec.Items = []zp.PaletteItem{use()}
 		spec.Footer = "↵ Submit    Esc Cancel"
 	default:
-		spec.Placeholder = "Filter"
+		if spec.Placeholder == "" {
+			spec.Placeholder = "Filter"
+		}
 		for _, i := range p.matching() {
 			it := p.items[i]
 			pi := zp.PaletteItem{Key: "item." + strconv.Itoa(i), Label: it.title, Detail: it.subtitle, Hint: it.detail,

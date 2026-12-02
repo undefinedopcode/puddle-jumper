@@ -97,9 +97,9 @@ func (pj *jumper) view() *zp.El {
 		// Toasts over the panes, below the bars; the palette over it all.
 		Toaster: pj.toaster(), Palette: pj.paletteView(),
 	}, zp.Col(panes, pj.statusBar(ct)).Grow(1)).Bg(ct.Window).Fg(ct.Text)
-	layers := []*zp.El{main, pj.prefsView(), pj.schemeEditor(), pj.spaceDialog(), pj.closeSpaceBox(), pj.renameDialog(), pj.quitBox(), pj.tmuxCloseBox(), pj.rexCloseBox(), pj.rexConnectView(), pj.keysView(), pj.aboutView(), pj.quickViewView()}
+	layers := []*zp.El{main, pj.prefsView(), pj.schemeEditor(), pj.spaceDialog(), pj.closeSpaceBox(), pj.quitBox(), pj.tmuxCloseBox(), pj.rexCloseBox(), pj.rexConnectView(), pj.keysView(), pj.aboutView(), pj.quickViewView()}
 	layers = append(layers, pj.rexSessionBoxes()...)
-	layers = append(layers, pj.tmuxDialog(), pj.pasteBox(), pj.promptView())
+	layers = append(layers, pj.pasteBox(), pj.promptView())
 	layers = append(layers, pj.startAskView(), pj.stopAskView())
 	root := zp.Stack(layers...).Grow(1).OwnTitlebar(true) // the Shell's
 	if pj.settings.FrameColours {

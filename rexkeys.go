@@ -354,10 +354,9 @@ func (pj *jumper) performAction(name string, args map[string]any, p *pane, from 
 			return nil
 		}
 		if title, ok := args["title"].(string); ok {
-			pj.renaming = &renameDraft{tab: t, text: title}
-			pj.finishRename()
+			pj.renameTab(t, title)
 		} else {
-			pj.renaming = &renameDraft{tab: t, text: t.name}
+			pj.askRename(t, t.name)
 		}
 		return nil
 	}

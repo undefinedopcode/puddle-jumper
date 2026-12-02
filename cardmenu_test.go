@@ -29,9 +29,8 @@ func TestCardMenu(t *testing.T) {
 	// Rename, kept in the session.
 	open(t1)
 	pj.cardEvent(zp.Click{ID: "cm.rename"})
-	pj.cardEvent(zp.TextChanged{ID: "rename.text", Text: "  build  "})
-	pj.cardEvent(zp.Submit{ID: "rename.text"})
-	if t1.name != "build" || pj.renaming != nil || pj.session().Workspaces[0].Tabs[0].Title != "build" {
+	answer(t, pj, "  build  ", "")
+	if t1.name != "build" || pj.prompt != nil || pj.session().Workspaces[0].Tabs[0].Title != "build" {
 		t.Fatalf("rename: %q", t1.name)
 	}
 

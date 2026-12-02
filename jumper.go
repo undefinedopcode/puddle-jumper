@@ -43,7 +43,6 @@ type jumper struct {
 	wsMenu       bool                  // the workspace switcher's menu is open
 	cardMenuFor  *tab                  // the tab whose card's context menu opened last
 	zoomed       bool                  // the font size was zoomed: -size no longer holds
-	renaming     *renameDraft          // the Rename Tab dialog
 	pal          *palState             // the command palette, while open
 	inboxOpen    bool                  // the toolbar's bell menu
 	collapsed    map[string]bool       // the sidebar's folded groups, by key
@@ -61,7 +60,6 @@ type jumper struct {
 	rex          []*rexSession         // attached (rexsession.go)
 	rexClosing   *tab                  // asking before closing a Rex session's last window
 	rexConnect   *rexConnect           // the New Rex Tab dialog (rexconnect.go)
-	rexRenaming  *rexRename            // the Rename Rex Session dialog
 	rexEnding    *rexSession           // asking before ending a Rex session
 	rexDragging  *rexDrag              // a floating Rex pane being moved or sized
 	rexTrust     *rex.Trust            // certificates trusted by hash, loaded when first wanted
@@ -92,7 +90,6 @@ type jumper struct {
 	keychain       keychain               // keeps OIDC refresh tokens (nil: the desktop's)
 	browser        func(url string) error // shows a sign-in page (nil: xdg-open)
 	tmuxList       []string               // this computer's tmux sessions, for the menu
-	tmuxEdit       *tmuxDraft             // the New Session / Connect to Host dialog
 	dragging       *tmuxDrag              // a tmux divider being dragged
 	cell           [2]float32             // a terminal cell, as last reported
 	schemeEdit     *schemeDraft           // the scheme editor, open
@@ -660,7 +657,7 @@ func (pj *jumper) dispatch(ev zp.Event) {
 		pj.rexKey(k)
 		return
 	}
-	if pj.keysEvent(ev) || pj.aboutEvent(ev) || pj.quickViewEvent(ev) || pj.keybindEvent(ev) || pj.tipEvent(ev) || pj.promptEvent(ev) || pj.toastEvent(ev) || pj.copyEvent(ev) || pj.localEvent(ev) || pj.menuEvent(ev) || pj.tabsEvent(ev) || pj.termMenuEvent(ev) || pj.shotEvent(ev) || pj.findEvent(ev) || pj.tmuxCloseEvent(ev) || pj.rexPaneEvent(ev) || pj.rexOfflineEvent(ev) || pj.rexCloseEvent(ev) || pj.rexConnectEvent(ev) || pj.rexSessionEvent(ev) || pj.tmuxDragEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
+	if pj.keysEvent(ev) || pj.aboutEvent(ev) || pj.quickViewEvent(ev) || pj.keybindEvent(ev) || pj.tipEvent(ev) || pj.promptEvent(ev) || pj.toastEvent(ev) || pj.copyEvent(ev) || pj.localEvent(ev) || pj.menuEvent(ev) || pj.tabsEvent(ev) || pj.termMenuEvent(ev) || pj.shotEvent(ev) || pj.findEvent(ev) || pj.tmuxCloseEvent(ev) || pj.rexPaneEvent(ev) || pj.rexOfflineEvent(ev) || pj.rexCloseEvent(ev) || pj.rexConnectEvent(ev) || pj.rexSessionEvent(ev) || pj.tmuxDragEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
 		return
 	}
 	pj.handle(ev)

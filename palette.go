@@ -52,7 +52,7 @@ func (pj *jumper) palEntries() []palEntry {
 	cmd(cmdNextTab, "Next Tab", "Tab", "switch")
 	cmd(cmdPrevTab, "Previous Tab", "Tab", "switch")
 	if t := pj.current(); t != nil {
-		add("rename", "Rename Tab…", "Tab", "name title", func() { pj.renaming = &renameDraft{tab: t, text: t.name} })
+		add("rename", "Rename Tab…", "Tab", "name title", func() { pj.askRename(t, t.name) })
 	}
 	for i, t := range pj.space().tabs {
 		if t == pj.current() {

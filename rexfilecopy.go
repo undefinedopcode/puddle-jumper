@@ -224,15 +224,7 @@ func (pj *jumper) startCopy(s *rexSession, what string, run func(context.Context
 
 // askText asks a line of text, as a prompt; done gets it unless cancelled.
 func (pj *jumper) askText(title, value, confirm string, done func(string)) {
-	if pj.prompt != nil {
-		pj.showStatus("Answer the open question first", 4*time.Second)
-		return
-	}
-	pj.prompt = &rexPrompt{title: title, query: value, confirm: confirm, local: func(a rex.Object) {
-		if t, ok := a["text"].(string); ok {
-			done(t)
-		}
-	}}
+	pj.ask(question{title: title, value: value, confirm: confirm, done: func(text, _ string) { done(text) }})
 }
 
 // copyFailed says why a copy failed, until dismissed.

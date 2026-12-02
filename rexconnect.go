@@ -35,13 +35,40 @@ type rexConnect struct {
 
 type rexListed struct{ id, label string }
 
-// newRexTab asks for a server's address, then a session on it.
+// newRexTab asks for a server's address (a saved one, this computer's,
+// or another typed), then a session on it.
 func (pj *jumper) newRexTab() {
-	addr := pj.settings.LastRexServer
-	if addr == "" {
-		addr = "unix:"
+	pj.askRexAddress(pj.settings.LastRexServer)
+}
+
+// askRexAddress asks for a Rex server's address: last, the one asked for
+// last (or typed, going back), selected or typed in.
+func (pj *jumper) askRexAddress(last string) {
+	items := []promptItem{{id: "unix:", title: "This computer's server", subtitle: "unix:", icon: "terminal"}}
+	names := map[string]string{}
+	for _, sv := range pj.settings.Servers {
+		if sv.Kind == "rex" && sv.Address != "" {
+			items = append(items, promptItem{id: sv.Address, title: sv.displayName(), subtitle: sv.Address, detail: "saved", icon: "server"})
+			names[sv.Address] = sv.displayName()
+		}
 	}
-	pj.rexConnect = &rexConnect{stage: "address", addr: addr}
+	q := question{title: "New Rex Tab", pick: true, allowOther: true, items: items, selected: "unix:",
+		placeholder: "http://host:port, https:// for TLS, or unix:",
+		note:        "A server saved, this computer's, or another's address.",
+		done: func(text, id string) {
+			addr := strings.TrimSpace(text + id)
+			if addr != "" {
+				pj.chooseRexSession(addr, names[addr])
+			}
+		}}
+	if last != "" {
+		if slices.ContainsFunc(items, func(it promptItem) bool { return it.id == last }) {
+			q.selected = last
+		} else {
+			q.value = last
+		}
+	}
+	pj.ask(q)
 }
 
 // chooseRexSession lists a server's sessions to pick one from. name is a
@@ -74,6 +101,7 @@ func (pj *jumper) chooseRexSession(addr, name string) {
 				d.stage, d.err = "failed", err.Error()
 			default:
 				d.stage, d.sessions = "pick", list
+				pj.askRexSession(d)
 			}
 		})
 	}()
@@ -117,6 +145,51 @@ func shortID(id string) string {
 	return id
 }
 
+// askRexSession asks which of a server's sessions to open (or a new one),
+// or move a window to.
+func (pj *jumper) askRexSession(d *rexConnect) {
+	where := d.name
+	if where == "" {
+		where = rexDisplay(d.addr)
+	}
+	q := question{title: "A session on " + where, pick: true, placeholder: "Filter",
+		cancelled: func() {
+			if pj.rexConnect == d {
+				pj.rexConnect = nil
+			}
+		},
+		done: func(_, id string) {
+			if pj.rexConnect != d {
+				return
+			}
+			d.choice = id
+			if id == "new" {
+				d.choice = ""
+			}
+			pj.openRexChoice()
+		}}
+	if d.move == nil {
+		q.items = append(q.items, promptItem{id: "new", title: "New session", subtitle: "A shell in a new session", icon: "plus"})
+		q.selected = "new"
+	} else {
+		q.title = "Move “" + tabTitle(d.move) + "” to"
+		q.note = "Another session on " + where + "."
+	}
+	for _, s := range d.sessions {
+		if m := rexOf(d.move); m != nil && s.id == m.id {
+			continue
+		}
+		label := s.label
+		if label == "" {
+			label = "Session"
+		}
+		q.items = append(q.items, promptItem{id: s.id, title: label, subtitle: shortID(s.id), icon: "terminal"})
+	}
+	if !pj.ask(q) {
+		pj.rexConnect = nil
+	}
+}
+
 // openRexChoice attaches to the session picked (a new one, for "").
 func (pj *jumper) openRexChoice() {
 	d := pj.rexConnect
@@ -157,11 +230,6 @@ func (pj *jumper) rexConnectView() *zp.El {
 	cancel := zp.Button(t, "rexc.cancel", "Cancel")
 	rows := []*zp.El{zp.Text("New Rex Tab").Bold().Size(t.FontSize + 2)}
 	switch d.stage {
-	case "address":
-		rows = append(rows,
-			pj.field("Server", "", zp.TextInput(t, "rexc.addr", d.addr).Placeholder("http://host:port").AutoFocus().W(zp.Px(280))),
-			note("http://host:port (https:// for TLS), or unix: for this computer's server."),
-			buttons(cancel, disable(zp.PrimaryButton(t, "rexc.connect", "Connect"), strings.TrimSpace(d.addr) == "")))
 	case "connecting":
 		rows = append(rows, zp.Spinner(t, 16, "Connecting to "+where+"…"), buttons(cancel))
 	case "failed":
@@ -185,43 +253,11 @@ func (pj *jumper) rexConnectView() *zp.El {
 			zp.Text("For "+u.Subject).Size(t.FontSize-1),
 			zp.Text("SHA-256 "+rex.Fingerprint(u.SHA256)).Mono().Size(t.FontSize-2).Wrap(),
 			buttons(cancel, trust))
-	case "pick":
-		item := func(key, label, detail string) *zp.El {
-			return zp.Col(zp.Text(label), note(detail)).Key(key).Padding(6, 10).Gap(1)
-		}
-		var items []*zp.El
-		title := "A session on " + where
-		if d.move == nil {
-			items = append(items, item("new", "New session", "A shell in a new session"))
-		} else {
-			title = "Move “" + tabTitle(d.move) + "” to"
-		}
-		for _, s := range d.sessions {
-			if m := rexOf(d.move); m != nil && s.id == m.id {
-				continue
-			}
-			label := s.label
-			if label == "" {
-				label = "Session"
-			}
-			items = append(items, item(s.id, label, shortID(s.id)))
-		}
-		choice := d.choice
-		if choice == "" && d.move == nil {
-			choice = "new"
-		}
-		open := zp.PrimaryButton(t, "rexc.open", "Open")
-		if d.move != nil {
-			open = disable(zp.PrimaryButton(t, "rexc.open", "Move"), choice == "")
-			if len(items) == 0 {
-				items = append(items, zp.Text("No other sessions on this server.").Fg(t.TextDim).Padding(6, 10))
-			}
-		}
-		rows[0] = zp.Text(title).Bold().Size(t.FontSize + 2)
-		rows = append(rows, zp.Scroll(zp.ListView(t, "rexc.pick", choice, items...)).MaxH(zp.Px(320)),
-			buttons(cancel, open))
 	}
-	return zp.Modal(t, "rexc", pj.rexConnect != nil, zp.Col(rows...).Gap(12).W(zp.Px(460)))
+	// Its address and its session are asked as prompts (askRexAddress,
+	// askRexSession): this is the rest, connecting and what went wrong.
+	shown := pj.rexConnect != nil && d.stage != "pick" && d.stage != ""
+	return zp.Modal(t, "rexc", shown, zp.Col(rows...).Gap(12).W(zp.Px(460)))
 }
 
 // rexDisplay is an address as shown: its host, or this computer.
@@ -238,41 +274,13 @@ func (pj *jumper) rexConnectEvent(ev zp.Event) bool {
 		return false
 	}
 	switch e := ev.(type) {
-	case zp.TextChanged:
-		if e.ID != "rexc.addr" {
-			return false
-		}
-		d.addr = e.Text
-	case zp.Selected:
-		if e.ID != "rexc.pick" {
-			return false
-		}
-		d.choice = e.Value
-		if d.choice == "new" {
-			d.choice = ""
-		}
-	case zp.Submit:
-		switch {
-		case e.ID == "rexc.addr":
-			if a := strings.TrimSpace(d.addr); a != "" {
-				pj.chooseRexSession(a, "")
-			}
-		case strings.HasPrefix(e.ID, "rexc.pick"):
-			pj.openRexChoice()
-		default:
-			return false
-		}
 	case zp.Click:
 		switch e.ID {
-		case "rexc.connect":
-			if a := strings.TrimSpace(d.addr); a != "" {
-				pj.chooseRexSession(a, "")
-			}
 		case "rexc.retry":
 			pj.chooseRexSession(d.addr, d.name)
 		case "rexc.back":
-			d.gen++
-			d.stage = "address"
+			pj.rexConnect = nil
+			pj.askRexAddress(d.addr)
 		case "rexc.trust":
 			if u := d.untrusted; u != nil {
 				if err := pj.trust().Add(u.Host, u.SHA256); err != nil {
@@ -281,8 +289,6 @@ func (pj *jumper) rexConnectEvent(ev zp.Event) bool {
 				}
 				pj.chooseRexSession(d.addr, d.name)
 			}
-		case "rexc.open":
-			pj.openRexChoice()
 		case "rexc", "rexc.cancel":
 			pj.rexConnect = nil
 			pj.refocus()
@@ -339,7 +345,7 @@ func (pj *jumper) serversMenu(item func(id, label string, run func()) zp.MenuBar
 		m.Items = append(m.Items, zp.MenuBarItem{Separator: true},
 			item("srv.detach", "&Detach Rex Session “"+amp(s.label)+"”", func() { s.detach() }),
 			item("srv.rename", "Re&name Rex Session “"+amp(s.label)+"”…", func() {
-				pj.rexRenaming = &rexRename{s: s, text: s.label}
+				pj.askRexRename(s)
 			}),
 			item("srv.end", "&End Rex Session “"+amp(s.label)+"”…", func() { pj.rexEnding = s }))
 		if s.attached {
@@ -400,25 +406,10 @@ func (pj *jumper) rexNewOnEvent(tb *tab, id string) bool {
 
 // Renaming and ending the current session.
 
-type rexRename struct {
-	s    *rexSession
-	text string
-}
-
 // rexSessionBoxes are the session's dialogs, each a layer of its own over
 // the app (a Stack of them, both closed, would take every click).
 func (pj *jumper) rexSessionBoxes() []*zp.El {
 	t := pj.theme
-	r := pj.rexRenaming
-	if r == nil {
-		r = &rexRename{}
-	}
-	rename := zp.Modal(t, "rexrename", pj.rexRenaming != nil, zp.Col(
-		zp.Text("Rename Rex Session").Bold().Size(t.FontSize+2),
-		zp.TextInput(t, "rexrename.text", r.text).AutoFocus(),
-		zp.Row(zp.Spacer(), zp.Button(t, "rexrename.cancel", "Cancel"),
-			disable(zp.PrimaryButton(t, "rexrename.ok", "Rename"), strings.TrimSpace(r.text) == "")).Gap(8).Margin(6, 0, 0, 0),
-	).Gap(12).W(zp.Px(380)))
 	m := zp.Message{Title: "End Rex Session?", Buttons: []zp.MessageButton{
 		{ID: "rexend.cancel", Label: "Cancel", Default: true},
 		{ID: "rexend.ok", Label: "End Session", Kind: zp.ButtonDanger},
@@ -426,41 +417,20 @@ func (pj *jumper) rexSessionBoxes() []*zp.El {
 	if s := pj.rexEnding; s != nil {
 		m.Text = fmt.Sprintf("End Rex session %s? Its programs are stopped on %s.", s.label, s.where())
 	}
-	return []*zp.El{rename, zp.MessageBox(t, "rexend.box", pj.rexEnding != nil, m)}
+	return []*zp.El{zp.MessageBox(t, "rexend.box", pj.rexEnding != nil, m)}
+}
+
+// askRexRename asks for a Rex session's new name.
+func (pj *jumper) askRexRename(s *rexSession) {
+	pj.ask(question{title: "Rename Rex Session", value: s.label, confirm: "Rename",
+		done: func(text, _ string) {
+			if name := strings.TrimSpace(text); name != "" {
+				s.renameSession(name)
+			}
+		}})
 }
 
 func (pj *jumper) rexSessionEvent(ev zp.Event) bool {
-	if r := pj.rexRenaming; r != nil {
-		done := func() {
-			if name := strings.TrimSpace(r.text); name != "" {
-				r.s.renameSession(name)
-				pj.rexRenaming = nil
-				pj.refocus()
-			}
-		}
-		switch e := ev.(type) {
-		case zp.TextChanged:
-			if e.ID == "rexrename.text" {
-				r.text = e.Text
-				return true
-			}
-		case zp.Submit:
-			if e.ID == "rexrename.text" {
-				done()
-				return true
-			}
-		case zp.Click:
-			switch e.ID {
-			case "rexrename.ok":
-				done()
-				return true
-			case "rexrename", "rexrename.cancel":
-				pj.rexRenaming = nil
-				pj.refocus()
-				return true
-			}
-		}
-	}
 	if s := pj.rexEnding; s != nil {
 		if e, ok := ev.(zp.Click); ok && strings.HasPrefix(e.ID, "rexend.") {
 			pj.rexEnding = nil

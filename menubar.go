@@ -60,7 +60,7 @@ func (pj *jumper) menuBar() ([]zp.MenuBarItem, map[string]func()) {
 		disabled(cmd(cmdCloseTab, "&Close Tab"), none),
 		disabled(item("rename", "&Rename Tab…", func() {
 			if t := pj.current(); t != nil {
-				pj.renaming = &renameDraft{tab: t, text: t.name}
+				pj.askRename(t, t.name)
 			}
 		}), none),
 		cmd(cmdNextTab, "&Next Tab"),

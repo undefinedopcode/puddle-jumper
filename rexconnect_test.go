@@ -22,16 +22,18 @@ func TestRexConnect(t *testing.T) {
 	pj.spaces = []*workspace{w}
 
 	pj.newRexTab()
-	if d := pj.rexConnect; d == nil || d.stage != "address" || d.addr != "unix:" {
-		t.Fatalf("dialog %+v", d)
+	if p := pj.prompt; p == nil || p.title != "New Rex Tab" || !p.allowOther || p.selected != "item.0" || p.items[0].id != "unix:" {
+		t.Fatalf("address %+v", p)
 	}
-	pj.rexConnectEvent(zp.TextChanged{ID: "rexc.addr", Text: ep.Socket})
-	pj.rexConnectEvent(zp.Click{ID: "rexc.connect"})
+	answer(t, pj, ep.Socket, "")
 	pump(t, pj, "the sessions", func() bool { return pj.rexConnect.stage == "pick" })
 	if len(pj.rexConnect.sessions) != 0 {
 		t.Fatalf("sessions %+v", pj.rexConnect.sessions)
 	}
-	pj.rexConnectEvent(zp.Click{ID: "rexc.open"})
+	if p := pj.prompt; p == nil || len(p.items) != 1 || p.items[0].id != "new" {
+		t.Fatalf("pick %+v", p)
+	}
+	answer(t, pj, "", "new")
 	if pj.rexConnect != nil || pj.settings.LastRexServer != ep.Socket || pj.file.LastRexServer != ep.Socket {
 		t.Fatalf("dialog %+v, last %q", pj.rexConnect, pj.settings.LastRexServer)
 	}
@@ -41,16 +43,15 @@ func TestRexConnect(t *testing.T) {
 	// Again: the session's listed; picking it shows its tab, no second
 	// attachment.
 	pj.newRexTab()
-	if pj.rexConnect.addr != ep.Socket {
-		t.Fatalf("last address %q", pj.rexConnect.addr)
+	if pj.prompt.query != ep.Socket {
+		t.Fatalf("last address %q", pj.prompt.query)
 	}
-	pj.rexConnectEvent(zp.Submit{ID: "rexc.addr"})
+	answer(t, pj, ep.Socket, "")
 	pump(t, pj, "the sessions again", func() bool { return pj.rexConnect.stage == "pick" })
 	if l := pj.rexConnect.sessions; len(l) != 1 || l[0].id != s.id {
 		t.Fatalf("sessions %+v", l)
 	}
-	pj.rexConnectEvent(zp.Selected{ID: "rexc.pick", Value: s.id})
-	pj.rexConnectEvent(zp.Click{ID: "rexc.open"})
+	answer(t, pj, "", s.id)
 	if len(pj.rex) != 1 || len(w.tabs) != 1 {
 		t.Fatalf("sessions %d, tabs %d", len(pj.rex), len(w.tabs))
 	}
@@ -69,9 +70,8 @@ func TestRexConnect(t *testing.T) {
 	}
 
 	// Renamed: the server's view brings the new name.
-	pj.rexRenaming = &rexRename{s: s, text: s.label}
-	pj.rexSessionEvent(zp.TextChanged{ID: "rexrename.text", Text: "work"})
-	pj.rexSessionEvent(zp.Click{ID: "rexrename.ok"})
+	pj.askRexRename(s)
+	answer(t, pj, "work", "")
 	pump(t, pj, "the new name", func() bool { return s.label == "work" })
 	if d := s.detail(); !strings.Contains(d, "work") {
 		t.Fatalf("detail %q", d)
@@ -84,7 +84,8 @@ func TestRexConnect(t *testing.T) {
 }
 
 // A certificate the system doesn't trust is offered; trusted, the server
-// is tried again (this one isn't a Rex server: it fails, saying why).
+// is tried again (this one isn't a Rex server: it fails, saying why), and
+// Back asks for the address again.
 func TestRexConnectTrust(t *testing.T) {
 	home(t)
 	hs := httptest.NewTLSServer(http.NotFoundHandler())
@@ -110,12 +111,13 @@ func TestRexConnectTrust(t *testing.T) {
 		t.Fatalf("stage %q", d.stage)
 	}
 	pj.rexConnectView()
+	// Back: the address asked again, as typed.
 	pj.rexConnectEvent(zp.Click{ID: "rexc.back"})
-	if d.stage != "address" {
-		t.Fatalf("stage %q", d.stage)
+	if p := pj.prompt; pj.rexConnect != nil || p == nil || p.title != "New Rex Tab" || p.query != hs.URL {
+		t.Fatalf("back: %+v", pj.prompt)
 	}
-	pj.rexConnectEvent(zp.Click{ID: "rexc.cancel"})
-	if pj.rexConnect != nil {
+	pj.dispatch(zp.Click{ID: "rexprompt"})
+	if pj.prompt != nil {
 		t.Fatal("still open")
 	}
 }

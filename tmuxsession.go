@@ -1277,9 +1277,6 @@ func (pj *jumper) dropTab(t *tab) {
 	if pj.tmuxClosing == t {
 		pj.tmuxClosing = nil
 	}
-	if pj.renaming != nil && pj.renaming.tab == t {
-		pj.renaming = nil
-	}
 	w.tabs = slices.Delete(w.tabs, i, i+1)
 	if w.active > i || w.active >= len(w.tabs) {
 		w.active = max(0, w.active-1)
