@@ -89,9 +89,9 @@ func TestRestorePuddleJumperSession(t *testing.T) {
 	if r := root.ratio; r < 0.49 || r > 0.51 { // 200 of 400
 		t.Fatalf("ratio %v", r)
 	}
-	if w.tabs[0].focus != ls[2] || ls[0].profile != "p2" || ls[0].startDir != "/" || ls[2].startDir == "/no/such/dir" {
-		// p1 isn't a profile here: the default; a directory gone since
-		// starts where the app is
+	if w.tabs[0].focus != ls[2] || ls[0].profile != "p2" || ls[0].startDir == "/" || ls[2].startDir == "/no/such/dir" {
+		// p1 isn't a profile here: the default; / and a directory gone
+		// since start where the app is
 		t.Fatalf("focus or profile: %v %q", w.tabs[0].focus.id, ls[0].profile)
 	}
 	if c := pj.spaces[1].colour; c != "#d65d9a" {
@@ -160,5 +160,25 @@ func TestWorkspaces(t *testing.T) {
 	pj.closeSpace(a)
 	if len(pj.spaces) != 1 {
 		t.Fatal("closed the last workspace")
+	}
+}
+
+// A pane saved at / (by a build that left shells where the Finder started
+// it) reopens where a new shell starts; a saved folder reopens as it was.
+func TestRestoreRootDir(t *testing.T) {
+	home(t)
+	pj := testJumper(t)
+	pj.cmd = []string{"sh"}
+	wd, _ := os.Getwd()
+	d := t.TempDir()
+	for _, c := range []struct{ saved, want string }{{"/", wd}, {d, d}} {
+		p := pj.restoreNode(sessionNode{Dir: c.saved})
+		if p == nil {
+			t.Fatal("no pane")
+		}
+		p.term.Close()
+		if p.startDir != c.want {
+			t.Errorf("saved %q: started in %q, want %q", c.saved, p.startDir, c.want)
+		}
 	}
 }

@@ -340,6 +340,11 @@ func (pj *jumper) restoreNode(n sessionNode) *pane {
 		if st, err := os.Stat(dir); dir != "" && (err != nil || !st.IsDir()) {
 			dir = "" // gone since
 		}
+		if dir == "/" {
+			// Saved by a build that left shells where the Finder (or a
+			// launcher) started it, /: where a new one would start instead.
+			dir = ""
+		}
 		p, err := pj.newPane(n.Profile, dir)
 		if err != nil {
 			log.Printf("puddle-jumper: reopening a pane: %v", err)
