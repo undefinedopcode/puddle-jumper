@@ -253,7 +253,7 @@ func placeNew(from, dir, name string) (string, error) {
 			try = stem + " (" + strconv.Itoa(n) + ")" + ext
 		}
 		to := filepath.Join(dir, try)
-		err := unix.Renameat2(unix.AT_FDCWD, from, unix.AT_FDCWD, to, unix.RENAME_NOREPLACE)
+		err := renameNoReplace(from, to)
 		if errors.Is(err, unix.EINVAL) || errors.Is(err, unix.ENOSYS) {
 			// A filesystem without it: checked, then moved.
 			if _, lerr := os.Lstat(to); lerr == nil {
