@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"testing"
 
 	zp "github.com/undefinedopcode/zeropoint"
@@ -88,6 +89,17 @@ func TestTabStrip(t *testing.T) {
 	pj.handle(zp.Click{ID: "strip.go." + pj.space().tabs[0].id})
 	if pj.current() != pj.space().tabs[0] {
 		t.Fatal("list didn't go to the tab")
+	}
+	// zeropoint's tabs: choosing one shows it, closing one closes it.
+	tabs := pj.space().tabs
+	pj.dispatch(zp.Selected{ID: "cards", Value: tabs[1].id})
+	if pj.current() != tabs[1] {
+		t.Fatal("choosing a tab didn't show it")
+	}
+	first, n := tabs[0], len(tabs)
+	pj.dispatch(zp.Closed{ID: "cards", Value: first.id})
+	if len(pj.space().tabs) != n-1 || slices.Contains(pj.space().tabs, first) {
+		t.Fatal("closing a tab didn't")
 	}
 	pj.command(cmdToggleSidebar)
 	if !pj.sidebarShown() {

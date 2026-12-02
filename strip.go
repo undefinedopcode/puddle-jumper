@@ -59,30 +59,25 @@ func (pj *jumper) stripEnd() *zp.El {
 		Gap(6).Align(zp.Center)
 }
 
-// stripTab is a tab in the strip: the protocol icon, the title, a dot
-// for its program's status or unseen output, and close on hover.
+// stripTab is a tab in the strip: zeropoint's (NavTab), with the
+// protocol icon, the title, a dot for its program's status or unseen
+// output, and close; and the card's menu, bell and waiting pulse. Its ID
+// is the card's, for the menu; choosing and closing it are Nav events.
 func (pj *jumper) stripTab(tb *tab, shown bool, w float32) *zp.El {
-	t := pj.paneChrome(tb.focus)
-	row := []*zp.El{
-		zp.Icon(protocolIcon(tb.focus), 14).Shrink(0),
-		zp.Text(tabTitle(tb)).Size(12).Ellipsis().Grow(1).MinW(zp.Px(0)),
-	}
-	tip := tabTitle(tb)
+	t := pj.ct
+	it := zp.NavItem{ID: tb.id, Label: tabTitle(tb), Icon: protocolIcon(tb.focus), Closable: true, Tooltip: tabTitle(tb)}
 	switch r := tabStatus(tb); {
 	case r != nil:
-		row = append(row, zp.Dot(statusColour(r, t.Accent), 7))
-		tip += "\n" + statusLabel(r)
-	case tb.unseen:
-		row = append(row, zp.Dot(t.Accent, 7))
+		it.Dot = statusColour(r, t.Accent)
+		it.Tooltip += "\n" + statusLabel(r)
+	case tb.unseen && !shown:
+		it.Dot = t.Accent
 	}
-	row = append(row, zp.IconButton(t, tb.id+".close-tab", zp.IconClose).Size(11).W(zp.Px(18)).H(zp.Px(18)).
-		Class("card-close").Transition(t.Transition).Tooltip("Close tab ("+keysOf(cmdCloseTab)+")"))
-	if shown {
-		row[1].Bold()
+	tab := zp.NavTab(t, "cards", it, shown).ID(tb.id + ".card").W(zp.Px(w))
+	pulse := "" // "" when it isn't waiting: the pulse stops
+	if blocked(tb) {
+		pulse = countTrigger(tb.blockN)
 	}
-	card := zp.Row(row...).ID(tb.id+".card").Class("card").Align(zp.Center).Gap(6).
-		W(zp.Px(w)).H(zp.Px(32)).Padding(0, 6, 0, 10).Radius(6).Border(2, zp.Transparent).
-		Cursor(zp.CursorPointer).Bg(t.Surface).Transition(t.Transition / 2).Tooltip(tip)
-	pj.cardState(card, tb, shown)
-	return card
+	return tab.Effect(countTrigger(tb.bellN), bellGlow()).Effect(pulse, waitPulse(waitColour)).
+		ContextMenu(func() *zp.El { return pj.cardMenu(tb) })
 }

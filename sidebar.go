@@ -251,8 +251,17 @@ func (pj *jumper) tabsEvent(ev zp.Event) bool {
 		return true
 	}
 	if e, ok := pj.nav(false).Event(ev); ok {
-		if e.Kind == zp.NavMove {
+		switch w, i := pj.tabOf(e.Item); e.Kind {
+		case zp.NavMove:
 			pj.orderTabs(pj.space(), e.Order)
+		case zp.NavSelect: // a strip tab (the cards are the app's own)
+			if w == pj.space() {
+				pj.show(i)
+			}
+		case zp.NavClose:
+			if w != nil {
+				pj.closeTab(w.tabs[i])
+			}
 		}
 		return true
 	}
