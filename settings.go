@@ -70,6 +70,8 @@ type Settings struct {
 	DesatInactive bool     `json:"desaturateInactivePanes"` // and greyer (a layer each: off by default)
 	CrossfadeTabs bool     `json:"crossfadeTabs"`
 	SeenTips      []string `json:"seenTips,omitempty"` // the tips put away (helpkeys.go)
+	// Shortcuts set (keybind.go): by command, or "rex:" and a Rex action.
+	Keys map[string]KeyBinding `json:"keys,omitempty"`
 
 	Reopen bool `json:"reopen"` // the last session's workspaces and tabs, at startup
 	// Programs that said how (OSC 7577) start again when they're reopened.

@@ -33,11 +33,12 @@ func TestPalette(t *testing.T) {
 		t.Fatalf("kitchen: %v", keys(ms))
 	}
 
-	// Typing, moving the selection, Enter runs it and closes.
+	// Typing, moving the selection, Enter (Activated) runs it and closes;
+	// Ctrl+Enter (Submit) is for its shortcut (keybind_test.go).
 	pj.command(cmdPalette)
 	pj.paletteEvent(zp.TextChanged{ID: "palette.query", Text: "split"})
 	pj.paletteEvent(zp.Selected{ID: "palette", Value: cmdSplitDown})
-	pj.paletteEvent(zp.Submit{ID: "palette.query"})
+	pj.paletteEvent(zp.Activated{ID: "palette", Value: cmdSplitDown}) // Enter
 	root := pj.current().root
 	if pj.pal != nil || root.leaf() || !root.vertical {
 		t.Fatal("Split Down didn't run")
@@ -46,7 +47,7 @@ func TestPalette(t *testing.T) {
 	// Enter with nothing selected runs the first match; Escape closes.
 	pj.command(cmdPalette)
 	pj.paletteEvent(zp.TextChanged{ID: "palette.query", Text: "go kitchen"})
-	pj.paletteEvent(zp.Submit{ID: "palette.query"})
+	pj.paletteEvent(zp.Activated{ID: "palette"}) // Enter, none selected
 	if pj.space().name != "Kitchen" {
 		t.Fatalf("in %q", pj.space().name)
 	}

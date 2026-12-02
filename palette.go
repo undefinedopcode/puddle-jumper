@@ -163,7 +163,15 @@ func (pj *jumper) paletteView() *zp.El {
 		Empty: "No matching actions", Footer: "↑↓ Move    ↵ Run    Esc Close"}
 	if pj.pal != nil {
 		for _, e := range palMatches(pj.palEntries(), p.query) {
-			spec.Items = append(spec.Items, zp.PaletteItem{Key: e.key, Label: e.title, Category: e.category, Keys: e.keys})
+			it := zp.PaletteItem{Key: e.key, Label: e.title, Category: e.category, Keys: e.keys}
+			if e.key == pj.recording("palette") {
+				it.Recording, it.Detail = true, pj.rec.note
+			}
+			spec.Items = append(spec.Items, it)
+		}
+		spec.Footer = "↑↓ Move    ↵ Run    Ctrl+↵ Change Shortcut    Esc Close"
+		if pj.recording("palette") != "" {
+			spec.Footer = "Esc Cancel    Backspace Remove Shortcut"
 		}
 		if len(spec.Items) > 0 && !hasItem(spec.Items, p.selected) {
 			spec.Selected = spec.Items[0].Key
@@ -198,21 +206,24 @@ func (pj *jumper) paletteEvent(ev zp.Event) bool {
 		if e.ID != "palette" {
 			return false
 		}
+		pj.stopRecording()
 		p.selected = e.Value
 	case zp.Activated:
 		if e.ID != "palette" {
 			return false
 		}
+		pj.stopRecording()
 		pj.runPalette(e.Value)
-	case zp.Submit:
+	case zp.Submit: // Ctrl+Enter: a new shortcut for it
 		if e.ID != "palette.query" {
 			return false
 		}
-		pj.runPalette(p.selected)
+		pj.recordFor("palette", pj.palSelected())
 	case zp.Click:
 		if e.ID != "palette" {
 			return false
 		}
+		pj.stopRecording()
 		pj.pal = nil
 		pj.refocus()
 	default:
@@ -237,40 +248,5 @@ func (pj *jumper) runPalette(key string) {
 
 // keysOf is the first shortcut for a command, written out.
 func keysOf(id string) string {
-	for _, s := range shortcuts {
-		if s.ID != id {
-			continue
-		}
-		var parts []string
-		if s.Mods&zp.ModCtrl != 0 {
-			parts = append(parts, "Ctrl")
-		}
-		if s.Mods&zp.ModAlt != 0 {
-			parts = append(parts, "Alt")
-		}
-		if s.Mods&zp.ModShift != 0 {
-			parts = append(parts, "Shift")
-		}
-		var k string
-		switch s.Key {
-		case zp.KeyTab:
-			k = "Tab"
-		case zp.KeyPageUp:
-			k = "PgUp"
-		case zp.KeyPageDown:
-			k = "PgDown"
-		case zp.KeyLeft:
-			k = "←"
-		case zp.KeyRight:
-			k = "→"
-		case zp.KeyUp:
-			k = "↑"
-		case zp.KeyDown:
-			k = "↓"
-		default:
-			k = strings.ToUpper(string(rune(s.Key)))
-		}
-		return strings.Join(append(parts, k), "+")
-	}
-	return ""
+	return keysOfIn(shortcuts, id)
 }

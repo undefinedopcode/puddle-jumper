@@ -103,6 +103,9 @@ func (pj *jumper) openPrefs() {
 
 func (pj *jumper) closePrefs() {
 	pj.prefs.open = false
+	if pj.recording("set.keys") != "" {
+		pj.stopRecording()
+	}
 	if pj.win != nil {
 		pj.win.SetShortcuts(shortcuts)
 	}
@@ -174,6 +177,7 @@ func (pj *jumper) prefsPages() []zp.SettingsPage {
 		{Key: "window", Label: "Tabs & Window", Icon: iconWindow},
 		{Key: "profiles", Label: "Profiles", Icon: iconProfiles, Keywords: []string{"profile", "program", "shell", "arguments", "ssh", "folder", "start in"}},
 		{Key: "servers", Label: "Servers & Rex", Icon: iconRex, Keywords: []string{"rex", "atlantis", "server", "saved", "scripts", "lua", "remote"}},
+		{Key: "keys", Label: "Keyboard", Icon: iconKeyboard, Keywords: []string{"shortcut", "keys", "keyboard", "bindings", "keymap", "rebind"}},
 	}
 	// Only the page shown builds its own content.
 	switch pj.prefs.st.Page {
@@ -183,6 +187,8 @@ func (pj *jumper) prefsPages() []zp.SettingsPage {
 		pages[4].Top = pj.profilesPage()
 	case "servers":
 		pages[5].Top = pj.serversPage()
+	case "keys":
+		pages[6].Top = pj.keysPage()
 	}
 	return pages
 }

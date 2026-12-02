@@ -98,9 +98,10 @@ func appActionNamed(name string) *appAction {
 	return nil
 }
 
-// keymapRequest is client.keymap's request: the app's actions, and its
-// shortcuts as the default bindings.
-func keymapRequest() rex.Object {
+// keymapRequest is client.keymap's request: the app's actions, its own
+// shortcuts as the default bindings, and those set here (keys) over the
+// rest.
+func keymapRequest(keys map[string]KeyBinding) rex.Object {
 	var actions, bindings []any
 	for _, a := range append(append(append([]appAction{}, appActions...), modeActions...), clientActions...) {
 		ac := rex.Object{"name": a.name, "kind": "client", "title": a.title, "category": a.category}
@@ -118,7 +119,7 @@ func keymapRequest() rex.Object {
 			ac["args"] = rex.Object{"type": "object", "properties": rex.Object{"title": rex.Object{"type": "string"}}}
 		}
 		actions = append(actions, ac)
-		for _, s := range shortcuts {
+		for _, s := range builtinShortcuts() {
 			if a.cmd != "" && s.ID == a.cmd {
 				if k := spell(s); k != "" {
 					bindings = append(bindings, rex.Object{"keys": []any{k}, "action": a.name})
@@ -129,8 +130,12 @@ func keymapRequest() rex.Object {
 	bindings = append(bindings,
 		rex.Object{"keys": []any{"ctrl+shift+c"}, "action": "pane.copy"},
 		rex.Object{"keys": []any{"ctrl+shift+v"}, "action": "pane.paste"})
-	return rex.Object{"actions": actions,
+	req := rex.Object{"actions": actions,
 		"defaults": []any{rex.Object{"name": "puddlejumper", "bindings": bindings}}}
+	if len(keys) > 0 {
+		req["overrides"] = []any{userKeymapLayer(keys)}
+	}
+	return req
 }
 
 // fetchKeymap asks for the session's keymap (again).
@@ -144,7 +149,7 @@ func (s *rexSession) fetchKeymap() {
 		return
 	}
 	s.keymapPending = true
-	req := keymapRequest()
+	req := keymapRequest(s.pj.settings.Keys)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()

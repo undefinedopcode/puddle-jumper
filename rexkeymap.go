@@ -99,7 +99,11 @@ func (k *rexKeymap) parse(r map[string]any) {
 		if msg == "" {
 			continue
 		}
-		if src, _ := d["source"].(string); src != "" {
+		src, _ := d["source"].(string)
+		if src == userLayer && strings.Contains(msg, "remov") {
+			continue // the keys a shortcut set here took away were gone already
+		}
+		if src != "" {
 			msg = src + ": " + msg
 		}
 		k.diagnostics = append(k.diagnostics, msg)
