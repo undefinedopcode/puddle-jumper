@@ -65,6 +65,7 @@ func (pj *jumper) palEntries() []palEntry {
 	cmd(cmdSplitDown, "Split Down", "Pane", "horizontal new")
 	cmd(cmdClosePane, "Close Pane", "Pane", "")
 	cmd(cmdFind, "Find…", "Pane", "search look for")
+	cmd(cmdQuickView, "Quick View", "Pane", "preview file path show look open read")
 	cmd(cmdShotRegion, "Screenshot Region…", "Pane", "capture image picture copy")
 	cmd(cmdShotTerm, "Screenshot Terminal", "Pane", "capture image picture copy")
 	cmd(cmdNextPane, "Next Pane", "Pane", "focus")

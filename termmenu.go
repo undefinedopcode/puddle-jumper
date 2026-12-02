@@ -31,6 +31,7 @@ func (pj *jumper) termMenuItems(p *pane) *zp.El {
 		zp.MenuItem(t, "tm.paste", "Paste", "Ctrl+Shift+V"),
 		zp.MenuSeparator(t),
 		item("find", "Find…", cmdFind),
+		item("quickview", "Quick View", cmdQuickView),
 		zp.MenuItem(t, "tm.clear", "Clear Scrollback", ""),
 		zp.MenuSeparator(t),
 		item("split-right", "Split Right", cmdSplitRight),
@@ -54,6 +55,11 @@ func (pj *jumper) termMenuItems(p *pane) *zp.El {
 func (pj *jumper) termMenuEvent(ev zp.Event) bool {
 	switch e := ev.(type) {
 	case zp.ContextMenuOpened:
+		// A right click on a link sent it just before: else there's none.
+		if !pj.menuLinkFresh {
+			pj.menuLink = nil
+		}
+		pj.menuLinkFresh = false
 		// zeropoint opened it (El.ContextMenu): the pane takes the
 		// keyboard, and the menu's clicks are its.
 		_, t, p := pj.paneOf(e.ID)
@@ -85,6 +91,8 @@ func (pj *jumper) termMenuEvent(ev zp.Event) bool {
 			pj.clearScrollback(t, p)
 		case "save":
 			pj.saveOutput(p)
+		case "quickview":
+			pj.quickViewMenu(p)
 		default: // a command's, by its name
 			pj.command(what)
 		}

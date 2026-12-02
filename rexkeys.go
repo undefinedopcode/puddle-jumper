@@ -54,6 +54,7 @@ var appActions = []appAction{
 	{"pane.copy", "", "Copy", "Pane", "", nil},
 	{"pane.paste", "", "Paste", "Pane", "", nil},
 	{"client.find.open", cmdFind, "Find…", "Find", "", nil},
+	{"client.quickview.open", cmdQuickView, "Quick View", "Pane", "Show the file paths the terminal shows", nil},
 	{"client.screenshot.region", cmdShotRegion, "Screenshot Region…", "Pane", "", nil},
 	{"client.screenshot.pane", cmdShotTerm, "Screenshot Terminal", "Pane", "", nil},
 	{"client.workspace.next", cmdNextSpace, "Next Workspace", "Workspace", "", nil},

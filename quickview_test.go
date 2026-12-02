@@ -1,0 +1,272 @@
+package main
+
+import (
+	"bytes"
+	"image"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	zp "github.com/undefinedopcode/zeropoint"
+	"github.com/undefinedopcode/zeropoint/highlight"
+)
+
+func TestParseLoc(t *testing.T) {
+	for _, c := range []struct {
+		in        string
+		path      string
+		line, col int
+	}{
+		{"main.go", "main.go", 0, 0},
+		{"src/main.go:12", "src/main.go", 12, 0},
+		{"src/main.go:12:5", "src/main.go", 12, 5},
+		{"'/tmp/a b.txt'", "/tmp/a b.txt", 0, 0},
+		{"c:12:x", "c:12:x", 0, 0},
+	} {
+		if it := parseLoc(c.in); it.path != c.path || it.line != c.line || it.col != c.col {
+			t.Errorf("%q: %+v", c.in, it)
+		}
+	}
+}
+
+func TestReadForView(t *testing.T) {
+	d := t.TempDir()
+	write := func(name string, data []byte) string {
+		p := filepath.Join(d, name)
+		os.WriteFile(p, data, 0o644)
+		return p
+	}
+	r := readForView(write("main.go", []byte("package main\r\n\r\nfunc main() {}\r\n")))
+	if r.err != "" || r.text != "package main\n\nfunc main() {}\n" || highlight.Name(r.syntax) != "Go" || r.language != "Go" {
+		t.Fatalf("go: %+v", r)
+	}
+	var buf bytes.Buffer
+	png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 3, 2)))
+	if r := readForView(write("dot.png", buf.Bytes())); r.image == nil {
+		t.Fatalf("png: %+v", r)
+	}
+	if r := readForView(write("blob", []byte{1, 2, 0, 3})); !r.binary || r.size != 4 {
+		t.Fatalf("binary: %+v", r)
+	}
+	os.Mkdir(filepath.Join(d, "sub"), 0o755)
+	if r := readForView(d); !r.folder || !strings.Contains(r.text, "sub/") || !strings.Contains(r.text, "main.go") {
+		t.Fatalf("folder: %+v", r)
+	}
+	if r := readForView(filepath.Join(d, "nope.txt")); !strings.Contains(r.err, "There's no nope.txt") {
+		t.Fatalf("missing: %+v", r)
+	}
+	big := filepath.Join(d, "big.log")
+	f, _ := os.Create(big)
+	f.Truncate(qvLimit + 1) // sparse: nothing written
+	f.Close()
+	if r := readForView(big); !strings.Contains(r.err, "too big") {
+		t.Fatalf("big: %+v", r)
+	}
+}
+
+// qvJumper is a jumper with a tab whose pane is in dir, posts run by
+// settle.
+func qvJumper(t *testing.T, dir string) (*jumper, *pane, func()) {
+	home(t)
+	pj := testJumper(t)
+	pj.theme = &zp.DarkTheme
+	pj.posts = make(chan func(), 256)
+	pj.newSpace("A", "", "")
+	if err := pj.newTab(""); err != nil {
+		t.Fatal(err)
+	}
+	p := pj.focused()
+	p.cwd = dir
+	settle := func() {
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
+			select {
+			case f := <-pj.posts:
+				f()
+			case <-time.After(20 * time.Millisecond):
+				if !pj.qv.loading {
+					return
+				}
+			}
+		}
+		t.Fatal("still loading")
+	}
+	return pj, p, settle
+}
+
+func TestQuickView(t *testing.T) {
+	d := t.TempDir()
+	os.WriteFile(filepath.Join(d, "a.go"), []byte("package a\n"), 0o644)
+	os.MkdirAll(filepath.Join(d, "src"), 0o755)
+	os.WriteFile(filepath.Join(d, "src", "b.py"), []byte("print(1)\n"), 0o644)
+	pj, p, settle := qvJumper(t, d)
+
+	// The links a terminal lists: its files, at the one under the pointer.
+	pj.qv.waiting = p.id
+	pj.quickViewEvent(zp.TerminalLinks{ID: p.id, Pointer: 2, Links: []zp.TermLinkInfo{
+		{URL: "a.go", File: true}, {URL: "https://x.y/"}, {URL: "src/b.py", File: true, Line: 1},
+	}})
+	settle()
+	q := &pj.qv
+	if !q.open || len(q.items) != 2 || q.at != 1 || q.name != "b.py" || q.dir != filepath.Join(d, "src") || q.language != "Python" {
+		t.Fatalf("opened %+v", *q)
+	}
+	if pj.quickViewView() == nil {
+		t.Fatal("no view")
+	}
+	// Right (a shortcut while it's open) goes on, round to the first.
+	pj.quickViewEvent(zp.ShortcutPressed{ID: "qv.next"})
+	settle()
+	if q.at != 0 || q.name != "a.go" || q.text != "package a\n" {
+		t.Fatalf("next %+v", *q)
+	}
+	pj.quickViewEvent(zp.Click{ID: "qv.prev"})
+	settle()
+	if q.at != 1 {
+		t.Fatalf("prev: at %d", q.at)
+	}
+	// Open hands the file to its app.
+	var opened string
+	pj.browser = func(u string) error { opened = u; return nil }
+	pj.quickViewEvent(zp.Click{ID: "qv.open"})
+	if opened != "file://"+filepath.Join(d, "src", "b.py") {
+		t.Fatalf("opened %q", opened)
+	}
+	// Esc (the modal's cancel) closes it.
+	pj.quickViewEvent(zp.Click{ID: "qv"})
+	if pj.qv.open {
+		t.Fatal("not closed")
+	}
+
+	// No file links: a word in the status bar, nothing opened.
+	pj.qv.waiting = p.id
+	pj.quickViewEvent(zp.TerminalLinks{ID: p.id, Pointer: -1, Links: []zp.TermLinkInfo{{URL: "https://x.y/"}}})
+	if pj.qv.open || !strings.Contains(pj.statusMsg, "No file paths") {
+		t.Fatalf("no files: open %v, status %q", pj.qv.open, pj.statusMsg)
+	}
+	// Links listed for another pane, or not asked for, aren't Quick View's.
+	if pj.quickViewEvent(zp.TerminalLinks{ID: p.id}) {
+		t.Fatal("took links it didn't ask for")
+	}
+}
+
+func TestTerminalLinkClicks(t *testing.T) {
+	d := t.TempDir()
+	os.WriteFile(filepath.Join(d, "notes.md"), []byte("# hi\n"), 0o644)
+	pj, p, settle := qvJumper(t, d)
+	var opened []string
+	pj.browser = func(u string) error { opened = append(opened, u); return nil }
+
+	// Ctrl+click: a URL in the browser, a file in its app.
+	pj.dispatch(zp.TerminalLink{ID: p.id, URL: "https://example.com/", Button: zp.ButtonLeft, Mods: zp.ModCtrl})
+	pj.dispatch(zp.TerminalLink{ID: p.id, URL: "notes.md", File: true, Button: zp.ButtonLeft, Mods: zp.ModCtrl})
+	if len(opened) != 2 || opened[0] != "https://example.com/" || opened[1] != "file://"+filepath.Join(d, "notes.md") {
+		t.Fatalf("opened %q", opened)
+	}
+	if pj.qv.open {
+		t.Fatal("Ctrl+click opened Quick View")
+	}
+	// A file that isn't there: said, not opened.
+	pj.dispatch(zp.TerminalLink{ID: p.id, URL: "gone.txt", File: true, Button: zp.ButtonLeft, Mods: zp.ModCtrl})
+	if len(opened) != 2 || !strings.Contains(pj.statusMsg, "no gone.txt") {
+		t.Fatalf("opened %q, status %q", opened, pj.statusMsg)
+	}
+	// Ctrl+Shift+click: Quick View, at the line.
+	pj.dispatch(zp.TerminalLink{ID: p.id, URL: "notes.md", File: true, Line: 1, Button: zp.ButtonLeft, Mods: zp.ModCtrl | zp.ModShift})
+	settle()
+	if !pj.qv.open || pj.qv.name != "notes.md" || pj.qv.items[0].line != 1 {
+		t.Fatalf("quick view %+v", pj.qv)
+	}
+	pj.closeQuickView()
+
+	// A right click on a link, then the menu's Quick View: that link.
+	pj.dispatch(zp.TerminalLink{ID: p.id, URL: "notes.md", File: true, Button: zp.ButtonRight})
+	pj.dispatch(zp.ContextMenuOpened{ID: p.id})
+	pj.dispatch(zp.Click{ID: "tm.quickview"})
+	settle()
+	if !pj.qv.open || pj.qv.name != "notes.md" {
+		t.Fatalf("menu's quick view %+v", pj.qv)
+	}
+	pj.closeQuickView()
+	// The menu opened elsewhere afterwards forgets the link.
+	pj.dispatch(zp.ContextMenuOpened{ID: p.id})
+	if pj.menuLink != nil {
+		t.Fatal("a stale link")
+	}
+}
+
+// A tmux reached over ssh: its files aren't here, and Quick View says so.
+func TestQuickViewTmuxOverSSH(t *testing.T) {
+	pj, p, _ := qvJumper(t, t.TempDir())
+	_, tb, _ := pj.paneOf(p.id)
+	tb.tmux = &tmuxSession{host: "box"}
+	pj.openQuickView(p, []qvItem{{path: "x.txt"}}, 0)
+	if pj.qv.loading || !strings.Contains(pj.qv.err, "box") {
+		t.Fatalf("tmux over ssh: %+v", pj.qv)
+	}
+	tb.tmux = nil
+}
+
+// Files from a Rex server: copied to a temporary folder to show (as a
+// server on another computer's are), gone when Quick View closes; one
+// too big isn't copied; on this computer's server, read where they are.
+func TestQuickViewFromRex(t *testing.T) {
+	srv := newRexServer(t)
+	cache, _ := os.UserCacheDir()
+	remote, err := os.MkdirTemp(cache, "pj-qv-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(remote) })
+	os.WriteFile(filepath.Join(remote, "r.go"), []byte("package r\n"), 0o644)
+	big, _ := os.Create(filepath.Join(remote, "big.bin"))
+	big.Truncate(qvLimit + 1)
+	big.Close()
+
+	home(t)
+	pj := testJumper(t)
+	pj.theme = &zp.DarkTheme
+	pj.posts = make(chan func(), 256)
+	w := &workspace{id: "w", name: "W"}
+	pj.spaces = []*workspace{w}
+	if err := pj.attachRex(srv.sock, ""); err != nil {
+		t.Fatal(err)
+	}
+	pump(t, pj, "the session", func() bool { return len(w.tabs) == 1 && w.tabs[0].root.rexBlock != "" })
+	s, p := pj.rex[0], w.tabs[0].root
+
+	// As from another computer: copied.
+	copyFrom := func(path string) {
+		pj.qv = quickView{open: true, pane: p.id, items: []qvItem{{path: path}}, loading: true, done: -1, tmp: pj.qv.tmp}
+		pj.qv.gen++
+		pj.loadRemote(s, p, pj.qv.items[0], pj.qv.gen)
+		pump(t, pj, "the copy", func() bool { return !pj.qv.loading })
+	}
+	copyFrom(filepath.Join(remote, "r.go"))
+	q := &pj.qv
+	if q.err != "" || q.text != "package r\n" || q.language != "Go" || !strings.HasPrefix(q.local, q.tmp) || q.host == "" {
+		t.Fatalf("copied %+v", *q)
+	}
+	tmp := q.tmp
+	copyFrom(filepath.Join(remote, "big.bin"))
+	if !strings.Contains(q.err, "too big") {
+		t.Fatalf("big: %+v", *q)
+	}
+	copyFrom(filepath.Join(remote, "nope"))
+	if !strings.Contains(q.err, "Couldn't copy it") {
+		t.Fatalf("missing: %+v", *q)
+	}
+	pj.closeQuickView()
+	if _, err := os.Stat(tmp); !os.IsNotExist(err) {
+		t.Fatalf("the copies are left in %s", tmp)
+	}
+
+	// This computer's server: read in place.
+	pj.openQuickView(p, []qvItem{{path: filepath.Join(remote, "r.go")}}, 0)
+	pump(t, pj, "the read", func() bool { return !pj.qv.loading })
+	if pj.qv.text != "package r\n" || pj.qv.local != filepath.Join(remote, "r.go") || pj.qv.tmp != "" {
+		t.Fatalf("local server %+v", pj.qv)
+	}
+}

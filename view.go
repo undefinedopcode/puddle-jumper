@@ -97,7 +97,7 @@ func (pj *jumper) view() *zp.El {
 		// Toasts over the panes, below the bars; the palette over it all.
 		Toaster: pj.toaster(), Palette: pj.paletteView(),
 	}, zp.Col(panes, pj.statusBar(ct)).Grow(1)).Bg(ct.Window).Fg(ct.Text)
-	layers := []*zp.El{main, pj.prefsView(), pj.schemeEditor(), pj.spaceDialog(), pj.closeSpaceBox(), pj.renameDialog(), pj.quitBox(), pj.tmuxCloseBox(), pj.rexCloseBox(), pj.rexConnectView(), pj.keysView(), pj.aboutView()}
+	layers := []*zp.El{main, pj.prefsView(), pj.schemeEditor(), pj.spaceDialog(), pj.closeSpaceBox(), pj.renameDialog(), pj.quitBox(), pj.tmuxCloseBox(), pj.rexCloseBox(), pj.rexConnectView(), pj.keysView(), pj.aboutView(), pj.quickViewView()}
 	layers = append(layers, pj.rexSessionBoxes()...)
 	layers = append(layers, pj.tmuxDialog(), pj.pasteBox(), pj.promptView())
 	layers = append(layers, pj.startAskView(), pj.stopAskView())
@@ -356,6 +356,7 @@ func (pj *jumper) terminal(p *pane) *zp.El {
 		PasteConfirm(s.ConfirmPaste).PasteTrim(s.TrimPaste).ReportTyping(p.wantsTyping()).
 		Italic(s.Italic).MarginFollows(s.MarginFollows).CursorShape(cursorShapes[s.CursorShape]).Scrollbar(scrollbars[s.ScrollbarAt]).ReportSilence(pj.quiet()).
 		DropPaste(!pj.dropsUpload(p)). // a remote server's: copied there
+		FileLinks(true, pj.fileExists(p)).
 		Grow(1).Padding(s.Padding*0.75, s.Padding+2).Radius(7)
 }
 

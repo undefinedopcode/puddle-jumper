@@ -91,6 +91,7 @@ func (pj *jumper) menuBar() ([]zp.MenuBarItem, map[string]func()) {
 		paneAction("paste", "&Paste", "Ctrl+Shift+V", func(p *pane) { pj.win.Paste(p.id) }),
 		sep,
 		disabled(cmd(cmdFind, "&Find…"), none),
+		disabled(cmd(cmdQuickView, "&Quick View"), none),
 		sep,
 		disabled(cmd(cmdShotRegion, "Screenshot &Region…"), none),
 		disabled(cmd(cmdShotTerm, "Screenshot &Terminal"), none),

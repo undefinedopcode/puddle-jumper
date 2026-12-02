@@ -118,17 +118,22 @@ type jumper struct {
 
 	termMenuFor *pane // the pane whose right-click menu opened last (termmenu.go)
 
-	rules       rulesCache      // program resume's trust rules (resume.go)
-	sb          zp.SidebarState // the sidebar's, for the Shell (sidebarState)
-	tabFilter   zp.FilterState  // the sidebar's filter of the cards
-	keys        keysSheet       // the shortcut cheat sheet (helpkeys.go)
-	about       aboutBox        // About PuddleJumper (about.go)
-	dirSugg     suggester       // the Start in field's folders (complete.go)
-	hostSugg    suggester       // the ssh host fields' hosts
-	resumeOrder uint64
-	saved       string  // the session as last written
-	winW        float32 // the window's content size, logical px (Resize)
-	winH        float32
+	rules     rulesCache      // program resume's trust rules (resume.go)
+	sb        zp.SidebarState // the sidebar's, for the Shell (sidebarState)
+	tabFilter zp.FilterState  // the sidebar's filter of the cards
+	keys      keysSheet       // the shortcut cheat sheet (helpkeys.go)
+	about     aboutBox        // About PuddleJumper (about.go)
+	qv        quickView       // Quick View (quickview.go)
+	// The link a terminal's menu was opened on, while the menu's new
+	// (fresh until it opens).
+	menuLink      *zp.TerminalLink
+	menuLinkFresh bool
+	dirSugg       suggester // the Start in field's folders (complete.go)
+	hostSugg      suggester // the ssh host fields' hosts
+	resumeOrder   uint64
+	saved         string  // the session as last written
+	winW          float32 // the window's content size, logical px (Resize)
+	winH          float32
 }
 
 // pendingPaste is a paste held back for the user to confirm.
@@ -221,6 +226,7 @@ var shortcuts = []zp.Shortcut{
 	{ID: cmdZoomReset, Key: '0', Mods: zp.ModCtrl},
 	{ID: cmdToggleSidebar, Key: 'b', Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdFind, Key: 'f', Mods: zp.ModCtrl | zp.ModShift},
+	{ID: cmdQuickView, Key: 'y', Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdFilterTabs, Key: 'f', Mods: zp.ModCtrl | zp.ModAlt},
 	{ID: cmdShotRegion, Key: 's', Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdShotTerm, Key: 'p', Mods: zp.ModCtrl | zp.ModShift},
@@ -455,6 +461,9 @@ func (pj *jumper) shutdown() {
 
 func (pj *jumper) closeAll() {
 	pj.closing.Store(true)
+	if pj.qv.tmp != "" { // Quick View's copies
+		os.RemoveAll(pj.qv.tmp)
+	}
 	var detached []chan struct{}
 	for _, s := range slices.Clone(pj.rex) {
 		detached = append(detached, s.detach())
@@ -537,6 +546,8 @@ func (pj *jumper) command(id string) {
 		pj.keys = keysSheet{open: true}
 	case cmdAbout:
 		pj.openAbout()
+	case cmdQuickView:
+		pj.quickViewCmd()
 	case cmdSettings:
 		if pj.prefs.open {
 			pj.closePrefs()
@@ -647,7 +658,7 @@ func (pj *jumper) dispatch(ev zp.Event) {
 		pj.rexKey(k)
 		return
 	}
-	if pj.keysEvent(ev) || pj.aboutEvent(ev) || pj.tipEvent(ev) || pj.promptEvent(ev) || pj.toastEvent(ev) || pj.copyEvent(ev) || pj.localEvent(ev) || pj.menuEvent(ev) || pj.tabsEvent(ev) || pj.termMenuEvent(ev) || pj.shotEvent(ev) || pj.findEvent(ev) || pj.tmuxCloseEvent(ev) || pj.rexPaneEvent(ev) || pj.rexOfflineEvent(ev) || pj.rexCloseEvent(ev) || pj.rexConnectEvent(ev) || pj.rexSessionEvent(ev) || pj.tmuxDragEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
+	if pj.keysEvent(ev) || pj.aboutEvent(ev) || pj.quickViewEvent(ev) || pj.tipEvent(ev) || pj.promptEvent(ev) || pj.toastEvent(ev) || pj.copyEvent(ev) || pj.localEvent(ev) || pj.menuEvent(ev) || pj.tabsEvent(ev) || pj.termMenuEvent(ev) || pj.shotEvent(ev) || pj.findEvent(ev) || pj.tmuxCloseEvent(ev) || pj.rexPaneEvent(ev) || pj.rexOfflineEvent(ev) || pj.rexCloseEvent(ev) || pj.rexConnectEvent(ev) || pj.rexSessionEvent(ev) || pj.tmuxDragEvent(ev) || pj.tmuxDialogEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
 		return
 	}
 	pj.handle(ev)
