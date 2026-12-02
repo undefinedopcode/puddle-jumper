@@ -27,6 +27,14 @@ here, so rebuilding needs no reinstall:
 scripts/install-desktop.sh            # --uninstall takes them away
 ```
 
+Or install it for everyone in `/usr/local`, copying the binary to
+`/usr/local/bin/puddle-jumper` (it asks sudo for what it can't write;
+rebuild and run it again to update):
+
+```sh
+scripts/install-desktop.sh --system   # --system --uninstall takes it away
+```
+
 On a Mac, `scripts/bundle-mac.sh` builds `bin/PuddleJumper.app`, with its
 icon, ready for `/Applications`.
 
