@@ -121,8 +121,9 @@ func (pj *jumper) copyToRex(s *rexSession, p *pane, paths []string, ask bool, de
 		if dir != "" {
 			value, from = strings.TrimSuffix(dir, "/")+"/", dir
 		}
-		pj.askText(fmt.Sprintf("Copy %s to this folder on %s (relative paths start at %s)", itemsText(len(paths)), host, from),
-			value, "Copy Here", func(text string) { start(strings.TrimSpace(text)) })
+		pj.ask(question{title: fmt.Sprintf("Copy %s to %s", itemsText(len(paths)), host), value: value, confirm: "Copy Here",
+			note: "The folder there; relative paths start at " + from + ".",
+			done: func(text, _ string) { start(strings.TrimSpace(text)) }})
 	})
 }
 
@@ -167,12 +168,13 @@ func (pj *jumper) copyFromRex(s *rexSession, p *pane, given, localDir string, th
 		if dir != "" {
 			from = dir
 		}
-		pj.askText(fmt.Sprintf("A file or folder on %s to copy here; * and ? match names, and relative paths start at %s", host, from),
-			"", "Copy", func(text string) {
+		pj.ask(question{title: "Copy from " + host, confirm: "Copy", placeholder: "A file or folder",
+			note: "* and ? match names; relative paths start at " + from + ".",
+			done: func(text, _ string) {
 				if text = strings.TrimSpace(text); text != "" {
 					into(text)
 				}
-			})
+			}})
 	})
 }
 
@@ -220,11 +222,6 @@ func (pj *jumper) startCopy(s *rexSession, what string, run func(context.Context
 			}
 		})
 	}()
-}
-
-// askText asks a line of text, as a prompt; done gets it unless cancelled.
-func (pj *jumper) askText(title, value, confirm string, done func(string)) {
-	pj.ask(question{title: title, value: value, confirm: confirm, done: func(text, _ string) { done(text) }})
 }
 
 // copyFailed says why a copy failed, until dismissed.
