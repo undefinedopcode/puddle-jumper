@@ -38,6 +38,9 @@ const cmdQuickView = "quick-view"
 // to show).
 const qvLimit = 16 << 20
 
+// qvLogTail is how much of a log's end Quick View shows.
+const qvLogTail = 2 << 20
+
 // qvItem is a file to show: a path as the terminal shows it, and the line
 // and column after it.
 type qvItem struct {
@@ -72,6 +75,14 @@ type quickView struct {
 	cancel   context.CancelFunc
 	copied   bool // the path was copied: the button says so
 	language string
+
+	// A log (Settings › Servers' Show Log): this computer's file, not a
+	// pane's; its end shown (from: the bytes before it left out), and
+	// followed as it grows, unless paused.
+	log    bool
+	follow bool
+	from   int64
+	watch  int // the follow loop's, so an old one stops
 }
 
 // quickViewCmd opens Quick View on the focused pane, or closes it.
@@ -163,11 +174,46 @@ func (pj *jumper) closeQuickView() {
 	if pj.qv.tmp != "" {
 		os.RemoveAll(pj.qv.tmp)
 	}
+	log := pj.qv.log
 	pj.qv = quickView{}
 	if pj.win != nil {
 		pj.win.SetShortcuts(shortcuts)
 	}
+	if log && pj.prefs.open {
+		return // back to the settings
+	}
 	pj.refocus()
+}
+
+// openLogView shows a log in Quick View: its end, followed as it grows.
+func (pj *jumper) openLogView(path string) {
+	pj.qv = quickView{open: true, items: []qvItem{{path: path}}, log: true, follow: true, watch: pj.qv.watch + 1}
+	pj.loadQuickView()
+	pj.followLog(pj.qv.watch)
+}
+
+// followLog reads the log again each second it's grown (or shrunk: a new
+// one), while it's shown and followed.
+func (pj *jumper) followLog(watch int) {
+	time.AfterFunc(time.Second, func() {
+		pj.post(func() {
+			q := &pj.qv
+			if !q.open || !q.log || q.watch != watch {
+				return
+			}
+			pj.followLog(watch)
+			if !q.follow || q.loading || q.local == "" {
+				return
+			}
+			if st, err := os.Stat(q.local); err == nil && st.Size() != q.size {
+				gen, path := q.gen, q.local
+				go func() {
+					r := readLog(path)
+					pj.post(func() { pj.qvLoaded(gen, r) })
+				}()
+			}
+		})
+	})
 }
 
 // step shows the item d away, round the ends.
@@ -189,10 +235,15 @@ func (pj *jumper) loadQuickView() {
 	it := q.items[q.at]
 	q.gen++
 	gen := q.gen
-	keep := quickView{open: true, pane: q.pane, items: q.items, at: q.at, gen: gen, tmp: q.tmp, loading: true, done: -1}
+	keep := quickView{open: true, pane: q.pane, items: q.items, at: q.at, gen: gen, tmp: q.tmp, loading: true, done: -1,
+		log: q.log, follow: q.follow, watch: q.watch}
 	keep.name, keep.dir = filepath.Base(it.path), filepath.Dir(it.path)
 	*q = keep
 	finish := func(r quickView) { pj.post(func() { pj.qvLoaded(gen, r) }) }
+	if q.log {
+		go func() { finish(readLog(it.path)) }()
+		return
+	}
 	_, t, p := pj.paneOf(q.pane)
 	if p == nil {
 		q.loading, q.err = false, "The terminal has closed."
@@ -234,6 +285,7 @@ func (pj *jumper) qvLoaded(gen int, r quickView) {
 		return
 	}
 	r.open, r.pane, r.items, r.at, r.gen, r.tmp = true, pj.qv.pane, pj.qv.items, pj.qv.at, gen, pj.qv.tmp
+	r.log, r.follow, r.watch = pj.qv.log, pj.qv.follow, pj.qv.watch
 	if r.name == "" { // as the header had it
 		r.name = pj.qv.name
 	}
@@ -315,6 +367,49 @@ func (pj *jumper) loadRemote(s *rexSession, p *pane, it qvItem, gen int) {
 			finish(r)
 		}()
 	})
+}
+
+// readLog reads a log's end for showing: its last qvLogTail bytes, from a
+// line's start.
+func readLog(path string) quickView {
+	r := quickView{local: path, name: filepath.Base(path), dir: filepath.Dir(path)}
+	f, err := os.Open(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			r.err = "There's no log yet: " + path + "."
+		} else {
+			r.err = err.Error()
+		}
+		return r
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		r.err = err.Error()
+		return r
+	}
+	r.size = st.Size()
+	if r.size > qvLogTail {
+		r.from = r.size - qvLogTail
+	}
+	data := make([]byte, r.size-r.from)
+	n, _ := f.ReadAt(data, r.from)
+	data = data[:n]
+	if r.from > 0 { // from the next line's start
+		if i := bytes.IndexByte(data, '\n'); i >= 0 {
+			data = data[i+1:]
+			r.from += int64(i + 1)
+		}
+	}
+	if isBinary(data) {
+		r.binary = true
+		return r
+	}
+	r.text = strings.TrimSuffix(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+	if r.text == "" {
+		r.text = "(empty)"
+	}
+	return r
 }
 
 // readForView reads a file (or folder) here for showing.
@@ -405,6 +500,16 @@ func sizeText(n int64) string {
 // openQuickViewed opens the item shown in its app.
 func (pj *jumper) openQuickViewed() {
 	q := &pj.qv
+	if q.log {
+		open := pj.browser
+		if open == nil {
+			open = openBrowser
+		}
+		if open((&url.URL{Scheme: "file", Path: q.items[0].path}).String()) != nil {
+			pj.showStatus("This computer has no app to open "+filepath.Base(q.items[0].path), 6*time.Second)
+		}
+		return
+	}
 	if _, _, p := pj.paneOf(q.pane); p != nil {
 		pj.openPath(p, q.items[q.at].path, q.local)
 	}
@@ -487,6 +592,11 @@ func (pj *jumper) quickViewEvent(ev zp.Event) bool {
 			pj.step(1)
 		case "qv.open":
 			pj.openQuickViewed()
+		case "qv.follow":
+			pj.qv.follow = !pj.qv.follow
+			if pj.qv.follow {
+				pj.loadQuickView() // at its end again
+			}
 		case "qv.copy":
 			pj.app.SetClipboard(pj.qv.qvPath())
 			pj.qv.copied = true
@@ -562,8 +672,12 @@ func (pj *jumper) quickViewView() *zp.El {
 	_, _, p := pj.paneOf(q.pane)
 	var cs zp.ColorScheme
 	font, size := "monospace", float32(14)
-	if p != nil {
+	switch {
+	case p != nil:
 		cs, font, size = pj.paneScheme(p)
+	case q.log: // the terminals' own look
+		r := pj.settings.resolve(pj.settings.DefaultProfile)
+		cs, font, size = pj.scheme(r.scheme), pj.termFont(r.font), pointsToPx(r.size)
 	}
 	button := func(id string, icon *zp.IconImage, tip string) *zp.El {
 		return zp.IconButton(t, "qv."+id, icon).Size(14).Tooltip(tip)
@@ -584,6 +698,13 @@ func (pj *jumper) quickViewView() *zp.El {
 	if q.copied {
 		copyTip = "Copied"
 	}
+	follow := zp.Row()
+	if q.log {
+		follow = zp.Button(t, "qv.follow", "Follow").Tooltip("Show what's added, as it's added")
+		if q.follow {
+			follow = zp.Button(t, "qv.follow", "Pause").Tooltip("Stop showing what's added")
+		}
+	}
 	header := zp.Row(
 		zp.Icon(icon, 18).Fg(t.TextDim).Shrink(0),
 		zp.Col(
@@ -591,6 +712,7 @@ func (pj *jumper) quickViewView() *zp.El {
 			zp.Text(q.qvPath()).Size(12).Fg(t.TextDim).Ellipsis().MinW(zp.Px(0)),
 		).Gap(2).Grow(1).Shrink(1).MinW(zp.Px(0)),
 		count,
+		follow,
 		zp.Button(t, "qv.open", "Open").Tooltip("Open in its app"),
 		zp.Button(t, "qv.copy", copyTip).Tooltip("Copy the path"),
 		button("close", zp.IconClose, "Close (Esc)"),
@@ -622,20 +744,33 @@ func (pj *jumper) quickViewView() *zp.El {
 		it := q.items[q.at]
 		view := zp.CodeView(t, "qv.view", q.text).Syntax(q.syntax).Font(font).Size(size).
 			W(zp.Pct(100)).Grow(1).H(zp.Px(0)).AutoFocus()
-		if !q.folder {
-			view.GoTo(it.line)
-		} else {
+		lines := strings.Count(q.text, "\n") + 1
+		switch {
+		case q.log:
+			view.GoTo(lines) // its end
+		case q.folder:
 			view.LineNumbers(false)
+		default:
+			view.GoTo(it.line)
 		}
-		if p != nil {
+		if p != nil || q.log {
 			view.Scheme(cs)
 		}
 		body = view
 		switch {
 		case q.folder:
 			info = strconv.FormatInt(q.size, 10) + " items"
+		case q.log:
+			info = sizeText(q.size)
+			if q.from > 0 {
+				info = "The last " + sizeText(q.size-q.from) + " of " + info
+			}
+			if q.follow {
+				info += " · following"
+			} else {
+				info += " · paused"
+			}
 		default:
-			lines := strings.Count(q.text, "\n") + 1
 			info = strconv.Itoa(lines) + " lines · " + sizeText(q.size)
 			if q.language != "" {
 				info = q.language + " · " + info

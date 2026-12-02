@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/png"
 	"os"
@@ -268,5 +269,68 @@ func TestQuickViewFromRex(t *testing.T) {
 	pump(t, pj, "the read", func() bool { return !pj.qv.loading })
 	if pj.qv.text != "package r\n" || pj.qv.local != filepath.Join(remote, "r.go") || pj.qv.tmp != "" {
 		t.Fatalf("local server %+v", pj.qv)
+	}
+}
+
+// Settings › Servers' Show Log: the log's end in Quick View, followed as
+// it's written, paused on asking; closing goes back to the settings.
+func TestQuickViewLog(t *testing.T) {
+	d := t.TempDir()
+	home(t)
+	t.Setenv("XDG_STATE_HOME", d)
+	pj := testJumper(t)
+	pj.theme = &zp.DarkTheme
+	pj.posts = make(chan func(), 256)
+	pj.newSpace("A", "", "")
+	log := filepath.Join(d, "atlantis", "server.log")
+	os.MkdirAll(filepath.Dir(log), 0o755)
+	// Over qvLogTail: only its end is read, from a line's start.
+	var b strings.Builder
+	for i := 0; b.Len() <= qvLogTail+1000; i++ {
+		fmt.Fprintf(&b, "line %d of the server's log\n", i)
+	}
+	os.WriteFile(log, []byte(b.String()), 0o644)
+	pj.settings.LocalServer = "atlantis"
+	pj.openPrefs()
+	pj.prefs.st.Page = "servers"
+	pj.dispatch(zp.Click{ID: "set.local.log"})
+	q := &pj.qv
+	if !q.open || !q.log || !q.follow {
+		t.Fatalf("not shown: %+v (err %q)", q, pj.local.err)
+	}
+	pump(t, pj, "the log", func() bool { return !pj.qv.loading })
+	if q.from == 0 || !strings.HasPrefix(q.text, "line ") || int64(len(q.text)) > qvLogTail || !strings.HasSuffix(q.text, "server's log") {
+		t.Fatalf("from %d, text %d bytes: %.40q…%q", q.from, len(q.text), q.text, q.text[max(0, len(q.text)-30):])
+	}
+	if v := pj.quickViewView(); v == nil {
+		t.Fatal("no view")
+	}
+	// Written to: followed.
+	f, _ := os.OpenFile(log, os.O_APPEND|os.O_WRONLY, 0)
+	f.WriteString("a new line\n")
+	f.Close()
+	pump(t, pj, "the new line", func() bool { return strings.HasSuffix(pj.qv.text, "a new line") })
+	// Paused: not.
+	pj.dispatch(zp.Click{ID: "qv.follow"})
+	f, _ = os.OpenFile(log, os.O_APPEND|os.O_WRONLY, 0)
+	f.WriteString("another\n")
+	f.Close()
+	time.Sleep(1500 * time.Millisecond)
+	for len(pj.posts) > 0 {
+		(<-pj.posts)()
+	}
+	if strings.HasSuffix(pj.qv.text, "another") {
+		t.Fatal("followed while paused")
+	}
+	// Open hands it to its app; Esc closes, the settings still open.
+	var opened string
+	pj.browser = func(u string) error { opened = u; return nil }
+	pj.dispatch(zp.Click{ID: "qv.open"})
+	if opened != "file://"+log {
+		t.Fatalf("opened %q", opened)
+	}
+	pj.dispatch(zp.Click{ID: "qv"})
+	if pj.qv.open || !pj.prefs.open {
+		t.Fatal("not back to the settings")
 	}
 }

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,7 +29,8 @@ import (
 //     or doesn't, as Settings › Servers says).
 //   - It can be started with the app.
 //   - Settings › Servers shows whether it's running, with Start, Stop and
-//     Show Log. A server the app didn't start is stopped only once asked.
+//     Show Log (in Quick View: its end, followed as it's written). A
+//     server the app didn't start is stopped only once asked.
 
 // localServer is what's known of this computer's server.
 type localServer struct {
@@ -390,8 +390,8 @@ func (pj *jumper) localEvent(ev zp.Event) bool {
 			if p := pj.localLog(); p != "" {
 				if _, err := os.Stat(p); err != nil {
 					pj.local.err = p + " isn't there (yet)"
-				} else if openBrowser((&url.URL{Scheme: "file", Path: p}).String()) != nil {
-					pj.local.err = "this computer has no app to open " + p
+				} else {
+					pj.openLogView(p)
 				}
 			}
 		default:
