@@ -42,6 +42,7 @@ var localOnly = web.FetcherFunc(func(ctx context.Context, r *web.Request) (*web.
 
 // qvPage starts showing the page Quick View loaded.
 func (q *quickView) qvPage() {
+	q.webTheme = nil
 	q.web = web.NewZero(web.ZeroOptions{
 		Fetcher: localOnly,
 		Follow:  func(string) bool { return false }, // links are Quick View's (anchors stay in the page)
@@ -75,5 +76,9 @@ func (pj *jumper) qvPageLink(link string) {
 
 // qvHTML is the page rendered.
 func (pj *jumper) qvHTML() *zp.El {
+	if q := &pj.qv; q.web != nil && q.webTheme != pj.theme {
+		q.web.SetTheme(pj.theme)
+		q.webTheme = pj.theme
+	}
 	return zp.WebView(pj.theme, "qv.web", pj.qv.web).W(zp.Pct(100)).Grow(1).H(zp.Px(0)).AutoFocus()
 }

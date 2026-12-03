@@ -85,6 +85,9 @@ type quickView struct {
 	// A web page (HTML) is shown rendered too, by web: its engine.
 	html bool
 	web  *web.Zero
+	// webTheme is the theme the page was given (its colours for what
+	// the page leaves unset).
+	webTheme *zp.Theme
 	// back are where Quick View was before following a link in a
 	// document: Back returns there.
 	back []qvPlace
