@@ -24,6 +24,7 @@ func webPages(m map[string]string) web.Fetcher {
 
 func webJumper(t *testing.T) *jumper {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir()) // pages' localStorage
 	pj := testJumper(t)
 	pj.webFetch = webPages(map[string]string{
 		"https://e.com/a": `<title>Page A</title><p>A, with <a href="/b">a link</a>.`,

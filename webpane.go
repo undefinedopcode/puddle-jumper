@@ -1,22 +1,28 @@
 package main
 
 import (
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 
 	zp "github.com/undefinedopcode/zeropoint"
 	"github.com/undefinedopcode/zeropoint/web"
 )
 
 // Web panes: a page in a pane, beside the terminals, shown by zeropoint's
-// own engine (no scripts). Its toolbar has Back, Forward, Reload (Stop
+// own engine, with light scripting (menus, tabs, collapsing comments: not
+// apps built by script). Its toolbar has Back, Forward, Reload (Stop
 // while loading), the address and the reader view. One opens from the
 // palette (Web Page), or a web link in a terminal with Ctrl+Shift+click
 // (or its menu's Open in Web Pane); a link the page opens in a new window
 // opens in a new web tab. Cookies and the HTTP cache are kept between
-// runs, as a browser keeps them.
+// runs, as a browser keeps them, and pages' localStorage under
+// $XDG_DATA_HOME/puddle-jumper/web/storage; what scripts log goes to
+// $XDG_STATE_HOME/puddle-jumper/web-console.log.
 
 const cmdWebPane = "web-pane"
 
@@ -46,10 +52,63 @@ func (pj *jumper) webFetcher() web.Fetcher {
 	return pj.webFetch
 }
 
+// webStorageDir is where pages' localStorage is kept.
+func webStorageDir() string {
+	dir := os.Getenv("XDG_DATA_HOME")
+	if !filepath.IsAbs(dir) {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return ""
+		}
+		dir = filepath.Join(home, ".local", "share")
+	}
+	return filepath.Join(dir, "puddle-jumper", "web", "storage")
+}
+
+var (
+	consoleMu  sync.Mutex
+	consoleOut *os.File
+)
+
+// webConsole writes what pages' scripts log to the console log (started
+// afresh when it's grown past a megabyte).
+func webConsole(level, msg string) {
+	consoleMu.Lock()
+	defer consoleMu.Unlock()
+	if consoleOut == nil {
+		dir := os.Getenv("XDG_STATE_HOME")
+		if !filepath.IsAbs(dir) {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return
+			}
+			dir = filepath.Join(home, ".local", "state")
+		}
+		path := filepath.Join(dir, "puddle-jumper", "web-console.log")
+		if os.MkdirAll(filepath.Dir(path), 0o700) != nil {
+			return
+		}
+		flags := os.O_CREATE | os.O_WRONLY | os.O_APPEND
+		if fi, err := os.Stat(path); err == nil && fi.Size() > 1<<20 {
+			flags |= os.O_TRUNC
+		}
+		f, err := os.OpenFile(path, flags, 0o600)
+		if err != nil {
+			return
+		}
+		consoleOut = f
+	}
+	if len(msg) > 2000 {
+		msg = msg[:2000] + "…"
+	}
+	fmt.Fprintf(consoleOut, "%s %s: %s\n", time.Now().Format("15:04:05"), level, msg)
+}
+
 // newWebPane is a pane showing loc ("": an empty page, to type an address
 // into).
 func (pj *jumper) newWebPane(loc string) *pane {
-	z := web.NewZero(web.ZeroOptions{Fetcher: pj.webFetcher(), Theme: pj.theme})
+	z := web.NewZero(web.ZeroOptions{Fetcher: pj.webFetcher(), Theme: pj.theme,
+		Scripts: true, StorageDir: webStorageDir(), Console: webConsole})
 	p := &pane{id: pj.id("pane"), web: &webPane{z: z, theme: pj.theme}}
 	if loc == "" {
 		z.LoadHTML("", "about:blank")
