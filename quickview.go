@@ -11,6 +11,7 @@ import (
 	_ "image/png"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -76,6 +77,14 @@ type quickView struct {
 	copied   bool // the path was copied: the button says so
 	language string
 
+	// Markdown is shown rendered (unless Settings.QuickViewSource), its
+	// images (relative ones, loaded with it) by their sources as written.
+	markdown bool
+	images   map[string]*zp.ImageData
+	// back are where Quick View was before following a link in a
+	// document: Back returns there.
+	back []qvPlace
+
 	// A log (Settings › Servers' Show Log): this computer's file, not a
 	// pane's; its end shown (from: the bytes before it left out), and
 	// followed as it grows, unless paused.
@@ -83,6 +92,12 @@ type quickView struct {
 	follow bool
 	from   int64
 	watch  int // the follow loop's, so an old one stops
+}
+
+// qvPlace is where Quick View was: its items, and the one shown.
+type qvPlace struct {
+	items []qvItem
+	at    int
 }
 
 // quickViewCmd opens Quick View on the focused pane, or closes it.
@@ -236,7 +251,7 @@ func (pj *jumper) loadQuickView() {
 	q.gen++
 	gen := q.gen
 	keep := quickView{open: true, pane: q.pane, items: q.items, at: q.at, gen: gen, tmp: q.tmp, loading: true, done: -1,
-		log: q.log, follow: q.follow, watch: q.watch}
+		log: q.log, follow: q.follow, watch: q.watch, back: q.back}
 	keep.name, keep.dir = filepath.Base(it.path), filepath.Dir(it.path)
 	*q = keep
 	finish := func(r quickView) { pj.post(func() { pj.qvLoaded(gen, r) }) }
@@ -285,7 +300,7 @@ func (pj *jumper) qvLoaded(gen int, r quickView) {
 		return
 	}
 	r.open, r.pane, r.items, r.at, r.gen, r.tmp = true, pj.qv.pane, pj.qv.items, pj.qv.at, gen, pj.qv.tmp
-	r.log, r.follow, r.watch = pj.qv.log, pj.qv.follow, pj.qv.watch
+	r.log, r.follow, r.watch, r.back = pj.qv.log, pj.qv.follow, pj.qv.watch, pj.qv.back
 	if r.name == "" { // as the header had it
 		r.name = pj.qv.name
 	}
@@ -363,6 +378,9 @@ func (pj *jumper) loadRemote(s *rexSession, p *pane, it qvItem, gen int) {
 				r = quickView{err: "That names " + strconv.Itoa(len(placed)) + " files on " + host + "."}
 			default:
 				r = readForView(placed[0])
+				if r.markdown { // its images, from beside it there
+					r.images = remoteImages(ctx, c, session, dir, path.Dir(it.path), r.text, into)
+				}
 			}
 			finish(r)
 		}()
@@ -465,6 +483,10 @@ func readForView(path string) quickView {
 		return r
 	}
 	r.text = strings.ReplaceAll(string(data), "\r\n", "\n")
+	if isMarkdown(path) {
+		r.markdown = true
+		r.images = localImages(filepath.Dir(path), r.text)
+	}
 	head := r.text[:min(len(r.text), 512)]
 	r.syntax = highlight.ForFile(path, head)
 	r.language = highlight.Name(r.syntax)
@@ -566,6 +588,19 @@ func (pj *jumper) quickViewEvent(ev zp.Event) bool {
 		return true
 	case zp.TerminalLink:
 		return pj.terminalLink(e)
+	case zp.LinkClicked:
+		if e.ID != "qv.md" || !pj.qv.open {
+			return false
+		}
+		pj.qvLink(e.URL)
+		return true
+	case zp.Selected:
+		if e.ID != "qv.mode" {
+			return false
+		}
+		pj.change(func(s *Settings) { s.QuickViewSource = e.Value == "source" })
+		pj.saveSettings()
+		return true
 	case zp.ShortcutPressed:
 		if !pj.qv.open {
 			return false
@@ -600,6 +635,8 @@ func (pj *jumper) quickViewEvent(ev zp.Event) bool {
 		case "qv.copy":
 			pj.app.SetClipboard(pj.qv.qvPath())
 			pj.qv.copied = true
+		case "qv.back":
+			pj.qvBack()
 		default:
 			return false
 		}
@@ -705,13 +742,23 @@ func (pj *jumper) quickViewView() *zp.El {
 			follow = zp.Button(t, "qv.follow", "Pause").Tooltip("Stop showing what's added")
 		}
 	}
+	back := zp.Row()
+	if len(q.back) > 0 {
+		back = button("back", zp.IconChevronLeft, "Back")
+	}
+	mode := zp.Row()
+	if q.markdown && !q.loading && q.err == "" {
+		mode = pj.qvModeSwitch()
+	}
 	header := zp.Row(
+		back,
 		zp.Icon(icon, 18).Fg(t.TextDim).Shrink(0),
 		zp.Col(
 			zp.Text(q.name).Bold().Ellipsis().MinW(zp.Px(0)),
 			zp.Text(q.qvPath()).Size(12).Fg(t.TextDim).Ellipsis().MinW(zp.Px(0)),
 		).Gap(2).Grow(1).Shrink(1).MinW(zp.Px(0)),
 		count,
+		mode,
 		follow,
 		zp.Button(t, "qv.open", "Open").Tooltip("Open in its app"),
 		zp.Button(t, "qv.copy", copyTip).Tooltip("Copy the path"),
@@ -740,6 +787,9 @@ func (pj *jumper) quickViewView() *zp.El {
 	case q.binary:
 		body = zp.Col(zp.Text("A binary file, " + sizeText(q.size) + ". Open shows it in its app.").Fg(t.TextDim)).
 			Align(zp.Center).Justify(zp.Center).Grow(1)
+	case pj.qvRendered():
+		body = pj.qvMarkdown()
+		info = "Markdown · " + sizeText(q.size)
 	default:
 		it := q.items[q.at]
 		view := zp.CodeView(t, "qv.view", q.text).Syntax(q.syntax).Font(font).Size(size).

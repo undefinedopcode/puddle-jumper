@@ -105,6 +105,8 @@ type Settings struct {
 	LocalFlags      string `json:"localServerFlags,omitempty"`   // more for server start (serve's flags)
 	StartLocal      string `json:"startLocal,omitempty"`         // connecting with none running: "" asks, "auto", "off"
 	StartAtLaunch   bool   `json:"startLocalAtLaunch,omitempty"` // started with the app
+
+	QuickViewSource bool `json:"quickViewSource,omitempty"` // Markdown in Quick View as its source, not rendered
 }
 
 // SavedServer is a server in the Servers menu, as PuddleJumper's: a Rex

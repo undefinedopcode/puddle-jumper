@@ -334,3 +334,66 @@ func TestQuickViewLog(t *testing.T) {
 		t.Fatal("not back to the settings")
 	}
 }
+
+func TestQuickViewMarkdown(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // the mode is saved
+	d := t.TempDir()
+	os.MkdirAll(filepath.Join(d, "docs", "img"), 0o755)
+	img := image.NewRGBA(image.Rect(0, 0, 4, 3))
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(d, "docs", "img", "shot one.png"), buf.Bytes(), 0o644)
+	os.WriteFile(filepath.Join(d, "README.md"), []byte("# Hi\n\nSee [install](docs/INSTALL.md#steps) and [the web](https://e.com).\n"), 0o644)
+	os.WriteFile(filepath.Join(d, "docs", "INSTALL.md"), []byte("![shot](img/shot%20one.png)\n\n![web](https://e.com/x.png)\n"), 0o644)
+	pj, p, settle := qvJumper(t, d)
+
+	pj.openQuickView(p, []qvItem{{path: "README.md"}}, 0)
+	settle()
+	q := &pj.qv
+	if !q.markdown || !pj.qvRendered() {
+		t.Fatalf("README.md: markdown %v, rendered %v", q.markdown, pj.qvRendered())
+	}
+	if pj.quickViewView() == nil {
+		t.Fatal("no view")
+	}
+	// A web link: the browser.
+	var opened string
+	pj.browser = func(u string) error { opened = u; return nil }
+	pj.quickViewEvent(zp.LinkClicked{ID: "qv.md", URL: "https://e.com"})
+	if opened != "https://e.com" {
+		t.Fatalf("web link opened %q", opened)
+	}
+	// A file beside it: shown in Quick View, its images loaded.
+	pj.quickViewEvent(zp.LinkClicked{ID: "qv.md", URL: "docs/INSTALL.md#steps"})
+	settle()
+	if q.name != "INSTALL.md" || q.dir != filepath.Join(d, "docs") || len(q.back) != 1 {
+		t.Fatalf("followed the link: %q in %q, back %d", q.name, q.dir, len(q.back))
+	}
+	if q.images["img/shot%20one.png"] == nil || len(q.images) != 1 {
+		t.Fatalf("images %v: want the relative one alone", q.images)
+	}
+	// Back.
+	pj.quickViewEvent(zp.Click{ID: "qv.back"})
+	settle()
+	if q.name != "README.md" || len(q.back) != 0 {
+		t.Fatalf("back: %q, back %d", q.name, len(q.back))
+	}
+	// Source, remembered.
+	pj.quickViewEvent(zp.Selected{ID: "qv.mode", Value: "source"})
+	if pj.qvRendered() || !pj.settings.QuickViewSource {
+		t.Fatal("chose Source: still rendered")
+	}
+	if pj.quickViewView() == nil {
+		t.Fatal("no source view")
+	}
+}
+
+func TestImageRefs(t *testing.T) {
+	doc := "![a](a.png) ![b](<b c.png> \"t\") ![w](https://x/y.png) <img src=\"logo.gif\" width=1>\n\n[r]: ref.jpg\n[l]: other.md\n![a](a.png)"
+	got := strings.Join(imageRefs(doc), ",")
+	if got != "a.png,b c.png,logo.gif,ref.jpg" {
+		t.Fatalf("refs %q", got)
+	}
+}
