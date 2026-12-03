@@ -80,6 +80,8 @@ github.com/undefinedopcode/zeropoint v0.0.0-20261203010209-3a9e8efa4a0f h1:WAhwA
 github.com/undefinedopcode/zeropoint v0.0.0-20261203010209-3a9e8efa4a0f/go.mod h1:72NrvYSyQLs8LLL0OlA4c8kmHHRHuNHqkSaJ59Vykwc=
 github.com/undefinedopcode/zeropoint v0.0.0-20261203011647-2698af590414 h1:3+6HBPKB/D3D3/eBgbZa/ESvP9+mYZGJivNJaksX8lo=
 github.com/undefinedopcode/zeropoint v0.0.0-20261203011647-2698af590414/go.mod h1:72NrvYSyQLs8LLL0OlA4c8kmHHRHuNHqkSaJ59Vykwc=
+github.com/undefinedopcode/zeropoint v0.0.0-20261203014532-74764836eeb4 h1:X2gp7JHN+pkuWM2+LtVEX6GFJnfmWBSOrYf5Ki+LYY0=
+github.com/undefinedopcode/zeropoint v0.0.0-20261203014532-74764836eeb4/go.mod h1:72NrvYSyQLs8LLL0OlA4c8kmHHRHuNHqkSaJ59Vykwc=
 github.com/x448/float16 v0.8.4 h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=
 github.com/x448/float16 v0.8.4/go.mod h1:14CWIYCyZA/cWjXOioeEpHeN/83MdbZDRQHoFcYsOfg=
 github.com/yuin/goldmark v1.8.7 h1:XT/tNqCIbabh0ln675w4x3dv04kQBKi8NwYqi9IJaxI=
