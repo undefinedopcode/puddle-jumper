@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"image"
 	"image/png"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +15,7 @@ import (
 
 	zp "github.com/undefinedopcode/zeropoint"
 	"github.com/undefinedopcode/zeropoint/highlight"
+	"github.com/undefinedopcode/zeropoint/web"
 )
 
 func TestParseLoc(t *testing.T) {
@@ -395,5 +398,65 @@ func TestImageRefs(t *testing.T) {
 	got := strings.Join(imageRefs(doc), ",")
 	if got != "a.png,b c.png,logo.gif,ref.jpg" {
 		t.Fatalf("refs %q", got)
+	}
+}
+
+func TestQuickViewHTML(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	d := t.TempDir()
+	os.MkdirAll(filepath.Join(d, "docs"), 0o755)
+	os.WriteFile(filepath.Join(d, "index.html"), []byte(`<!doctype html><title>Index</title><link rel=stylesheet href="s.css">
+<p>See <a href="docs/more.html#x">more</a> and <a href="https://e.com/">the web</a>.</p>`), 0o644)
+	os.WriteFile(filepath.Join(d, "s.css"), []byte(`p { color: red }`), 0o644)
+	os.WriteFile(filepath.Join(d, "docs", "more.html"), []byte(`<p id="x">More.</p>`), 0o644)
+	pj, p, settle := qvJumper(t, d)
+
+	pj.openQuickView(p, []qvItem{{path: "index.html"}}, 0)
+	settle()
+	q := &pj.qv
+	if !q.html || !pj.qvRendered() || q.web == nil {
+		t.Fatalf("index.html: html %v, rendered %v, engine %v", q.html, pj.qvRendered(), q.web != nil)
+	}
+	if !q.web.WaitLoaded(2 * time.Second) {
+		t.Fatal("the page didn't load")
+	}
+	var s zp.WebState
+	q.web.Update(&s)
+	if s.Title != "Index" {
+		t.Fatalf("title %q", s.Title)
+	}
+	if pj.quickViewView() == nil {
+		t.Fatal("no view")
+	}
+	// A web link: the browser.
+	var opened string
+	pj.browser = func(u string) error { opened = u; return nil }
+	pj.quickViewEvent(zp.WebOpenRequested{ID: "qv.web", URL: "https://e.com/"})
+	if opened != "https://e.com/" {
+		t.Fatalf("web link opened %q", opened)
+	}
+	// A file beside it (as the engine resolves it): shown in Quick View.
+	old := q.web
+	pj.quickViewEvent(zp.WebOpenRequested{ID: "qv.web", URL: fileURL(filepath.Join(d, "docs", "more.html")) + "#x"})
+	settle()
+	if q.name != "more.html" || q.dir != filepath.Join(d, "docs") || len(q.back) != 1 || q.web == nil || q.web == old {
+		t.Fatalf("followed: %q in %q, back %d", q.name, q.dir, len(q.back))
+	}
+	// Source.
+	pj.quickViewEvent(zp.Selected{ID: "qv.mode", Value: "source"})
+	if pj.qvRendered() || pj.quickViewView() == nil {
+		t.Fatal("Source")
+	}
+	pj.closeQuickView()
+	if q.web != nil {
+		t.Fatal("the page is still loaded after closing")
+	}
+}
+
+func TestLocalOnly(t *testing.T) {
+	u, _ := url.Parse("https://e.com/x.css")
+	r, err := localOnly.Fetch(context.Background(), &web.Request{URL: u})
+	if err != nil || r.Status != 403 {
+		t.Fatalf("web fetch: %v %v", r, err)
 	}
 }

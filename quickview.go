@@ -20,6 +20,7 @@ import (
 
 	zp "github.com/undefinedopcode/zeropoint"
 	"github.com/undefinedopcode/zeropoint/highlight"
+	"github.com/undefinedopcode/zeropoint/web"
 
 	"github.com/undefinedopcode/puddle-jumper/rex"
 )
@@ -81,6 +82,9 @@ type quickView struct {
 	// images (relative ones, loaded with it) by their sources as written.
 	markdown bool
 	images   map[string]*zp.ImageData
+	// A web page (HTML) is shown rendered too, by web: its engine.
+	html bool
+	web  *web.Zero
 	// back are where Quick View was before following a link in a
 	// document: Back returns there.
 	back []qvPlace
@@ -186,6 +190,7 @@ func (pj *jumper) closeQuickView() {
 	if c := pj.qv.cancel; c != nil {
 		c()
 	}
+	pj.qv.stopPage()
 	if pj.qv.tmp != "" {
 		os.RemoveAll(pj.qv.tmp)
 	}
@@ -247,6 +252,7 @@ func (pj *jumper) loadQuickView() {
 	if q.cancel != nil {
 		q.cancel()
 	}
+	q.stopPage()
 	it := q.items[q.at]
 	q.gen++
 	gen := q.gen
@@ -311,6 +317,9 @@ func (pj *jumper) qvLoaded(gen int, r quickView) {
 		r.host = pj.qv.host
 	}
 	pj.qv = r
+	if r.html && r.err == "" {
+		pj.qv.qvPage()
+	}
 }
 
 // loadRemote copies a file from a Rex server, then shows the copy.
@@ -487,6 +496,7 @@ func readForView(path string) quickView {
 		r.markdown = true
 		r.images = localImages(filepath.Dir(path), r.text)
 	}
+	r.html = isHTML(path)
 	head := r.text[:min(len(r.text), 512)]
 	r.syntax = highlight.ForFile(path, head)
 	r.language = highlight.Name(r.syntax)
@@ -588,6 +598,12 @@ func (pj *jumper) quickViewEvent(ev zp.Event) bool {
 		return true
 	case zp.TerminalLink:
 		return pj.terminalLink(e)
+	case zp.WebOpenRequested:
+		if e.ID != "qv.web" || !pj.qv.open {
+			return false
+		}
+		pj.qvPageLink(e.URL)
+		return true
 	case zp.LinkClicked:
 		if e.ID != "qv.md" || !pj.qv.open {
 			return false
@@ -747,7 +763,7 @@ func (pj *jumper) quickViewView() *zp.El {
 		back = button("back", zp.IconChevronLeft, "Back")
 	}
 	mode := zp.Row()
-	if q.markdown && !q.loading && q.err == "" {
+	if (q.markdown || q.html) && !q.loading && q.err == "" {
 		mode = pj.qvModeSwitch()
 	}
 	header := zp.Row(
@@ -787,6 +803,9 @@ func (pj *jumper) quickViewView() *zp.El {
 	case q.binary:
 		body = zp.Col(zp.Text("A binary file, " + sizeText(q.size) + ". Open shows it in its app.").Fg(t.TextDim)).
 			Align(zp.Center).Justify(zp.Center).Grow(1)
+	case pj.qvRendered() && q.html:
+		body = pj.qvHTML()
+		info = "Web page · " + sizeText(q.size)
 	case pj.qvRendered():
 		body = pj.qvMarkdown()
 		info = "Markdown · " + sizeText(q.size)
