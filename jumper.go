@@ -13,6 +13,7 @@ import (
 	zp "github.com/undefinedopcode/zeropoint"
 	"github.com/undefinedopcode/zeropoint/desktop"
 	"github.com/undefinedopcode/zeropoint/ghostty"
+	"github.com/undefinedopcode/zeropoint/web"
 
 	"github.com/undefinedopcode/puddle-jumper/rex"
 	"github.com/undefinedopcode/puddle-jumper/tmux"
@@ -89,6 +90,7 @@ type jumper struct {
 	statusGen      int
 	keychain       keychain               // keeps OIDC refresh tokens (nil: the desktop's)
 	browser        func(url string) error // shows a sign-in page (nil: xdg-open)
+	webFetch       web.Fetcher            // what web panes fetch with (nil: made when first needed)
 	tmuxList       []string               // this computer's tmux sessions, for the menu
 	dragging       *tmuxDrag              // a tmux divider being dragged
 	cell           [2]float32             // a terminal cell, as last reported
@@ -280,8 +282,10 @@ func dirOf(p *pane) string {
 	if p.cwd != "" {
 		return p.cwd
 	}
-	if d := p.term.Cwd(); d != "" {
-		return d
+	if p.term != nil {
+		if d := p.term.Cwd(); d != "" {
+			return d
+		}
 	}
 	return p.startDir // the shell's not there yet, or /proc can't say
 }
@@ -381,7 +385,7 @@ func (pj *jumper) closePane(t *tab, p *pane) {
 		t.remote.closePane(t, p)
 		return
 	}
-	p.term.Close()
+	p.close()
 	s := p.parent
 	if s == nil {
 		pj.closeTab(t)
@@ -425,7 +429,7 @@ func (pj *jumper) closeTab(t *tab) {
 		}
 	}
 	for _, p := range t.root.leaves() {
-		p.term.Close()
+		p.close()
 	}
 	w.tabs = slices.Delete(w.tabs, i, i+1)
 	if len(w.tabs) == 0 && len(pj.spaces) == 1 {
@@ -472,9 +476,7 @@ func (pj *jumper) closeAll() {
 	for _, w := range pj.spaces {
 		for _, t := range w.tabs {
 			for _, p := range t.root.leaves() {
-				if p.term != nil {
-					p.term.Close()
-				}
+				p.close()
 			}
 		}
 	}
@@ -546,6 +548,8 @@ func (pj *jumper) command(id string) {
 		pj.openAbout()
 	case cmdQuickView:
 		pj.quickViewCmd()
+	case cmdWebPane:
+		pj.openWebTab("")
 	case cmdSettings:
 		if pj.prefs.open {
 			pj.closePrefs()
@@ -657,7 +661,7 @@ func (pj *jumper) dispatch(ev zp.Event) {
 		pj.rexKey(k)
 		return
 	}
-	if pj.keysEvent(ev) || pj.aboutEvent(ev) || pj.quickViewEvent(ev) || pj.keybindEvent(ev) || pj.tipEvent(ev) || pj.promptEvent(ev) || pj.toastEvent(ev) || pj.copyEvent(ev) || pj.localEvent(ev) || pj.menuEvent(ev) || pj.tabsEvent(ev) || pj.termMenuEvent(ev) || pj.shotEvent(ev) || pj.findEvent(ev) || pj.tmuxCloseEvent(ev) || pj.rexPaneEvent(ev) || pj.rexOfflineEvent(ev) || pj.rexCloseEvent(ev) || pj.rexConnectEvent(ev) || pj.rexSessionEvent(ev) || pj.tmuxDragEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
+	if pj.keysEvent(ev) || pj.aboutEvent(ev) || pj.webEvent(ev) || pj.quickViewEvent(ev) || pj.keybindEvent(ev) || pj.tipEvent(ev) || pj.promptEvent(ev) || pj.toastEvent(ev) || pj.copyEvent(ev) || pj.localEvent(ev) || pj.menuEvent(ev) || pj.tabsEvent(ev) || pj.termMenuEvent(ev) || pj.shotEvent(ev) || pj.findEvent(ev) || pj.tmuxCloseEvent(ev) || pj.rexPaneEvent(ev) || pj.rexOfflineEvent(ev) || pj.rexCloseEvent(ev) || pj.rexConnectEvent(ev) || pj.rexSessionEvent(ev) || pj.tmuxDragEvent(ev) || pj.quitEvent(ev) || pj.toolbarEvent(ev) || pj.schemeEditEvent(ev) || pj.paletteEvent(ev) || pj.prefsEvent(ev) || pj.cardEvent(ev) || pj.spaceEvent(ev) {
 		return
 	}
 	pj.handle(ev)
@@ -691,7 +695,7 @@ func (pj *jumper) handle(ev zp.Event) {
 			pj.reportErr(pj.newTab(strings.TrimPrefix(e.ID, "profile.")))
 		case e.ID == "paste.ok", e.ID == "paste", e.ID == "paste.cancel":
 			if pp := pj.paste; pp != nil && e.ID == "paste.ok" {
-				if _, _, p := pj.paneOf(pp.pane); p != nil {
+				if _, _, p := pj.paneOf(pp.pane); p != nil && p.term != nil {
 					p.term.Paste(pp.text)
 				}
 			}

@@ -7,8 +7,8 @@ import (
 	"github.com/undefinedopcode/zeropoint/ghostty"
 )
 
-// pane is a node of a tab's layout: a terminal (a leaf), or a split of
-// two panes, side by side or (vertical) stacked.
+// pane is a node of a tab's layout: a terminal or a web page (a leaf), or
+// a split of two panes, side by side or (vertical) stacked.
 type pane struct {
 	glowN      int                   // focus moved to it this many times: its glow's trigger (effects.go)
 	bellN      int                   // bells while in the background: its warning glow
@@ -20,8 +20,9 @@ type pane struct {
 	id         string
 	parent     *pane
 
-	// A leaf.
+	// A leaf: a terminal, or a page (web).
 	term       *ghostty.Terminal
+	web        *webPane
 	tmuxPane   int        // tmux's ID for it, in a tmux tab
 	inTmux     bool       // a tmux pane
 	rexBlock   string     // its Rex block, in a Rex tab

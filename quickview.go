@@ -682,6 +682,10 @@ func (pj *jumper) terminalLink(e zp.TerminalLink) bool {
 	if t == pj.current() {
 		pj.focus(t, p)
 	}
+	if !e.File && e.Mods&zp.ModShift != 0 && webLink(e.URL) { // Ctrl+Shift+click: in a web pane
+		pj.openWebTab(e.URL)
+		return true
+	}
 	if !e.File {
 		open := pj.browser
 		if open == nil {

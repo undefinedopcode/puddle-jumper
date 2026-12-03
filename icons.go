@@ -42,5 +42,8 @@ func protocolIcon(p *pane) *zp.IconImage {
 	if p != nil && p.inRex {
 		return iconRex
 	}
+	if p != nil && p.web != nil {
+		return iconGlobe
+	}
 	return iconLocal
 }

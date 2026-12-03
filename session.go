@@ -93,6 +93,7 @@ type sessionNode struct {
 	Sizes   []float64      `json:"sizes,omitempty"`
 	Panes   []sessionNode  `json:"panes,omitempty"`
 	Resume  *sessionResume `json:"resume,omitempty"` // a terminal's program to start again
+	URL     string         `json:"url,omitempty"`    // a web pane's page
 }
 
 func sessionPath() (string, error) {
@@ -147,6 +148,9 @@ func indexOf(ps []*pane, p *pane) int {
 
 func (pj *jumper) saveNode(p *pane) sessionNode {
 	if p.leaf() {
+		if p.web != nil {
+			return sessionNode{URL: savedURL(p)}
+		}
 		return sessionNode{Dir: dirOf(p), Profile: p.profile, Resume: pj.savedResume(p)}
 	}
 	split := "right"
@@ -336,6 +340,9 @@ func (pj *jumper) restoreSession() bool {
 func (pj *jumper) restoreNode(n sessionNode) *pane {
 	switch len(n.Panes) {
 	case 0:
+		if n.URL != "" {
+			return pj.newWebPane(n.URL)
+		}
 		dir := expandHome(n.Dir)
 		if st, err := os.Stat(dir); dir != "" && (err != nil || !st.IsDir()) {
 			dir = "" // gone since

@@ -222,9 +222,12 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 		// so the program reads edge to edge.
 		t = edgeTheme(t, *p.edge)
 	}
-	title := p.title
+	title, where := p.title, shortDir(dirOf(p))
 	if title == "" {
 		title = "shell"
+	}
+	if p.web != nil {
+		title, where = webTitle(p), webHost(p)
 	}
 	titleFg := t.TextDim
 	if focused {
@@ -244,7 +247,7 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 	strip := zp.Row(
 		zp.Icon(protocolIcon(p), 14).Fg(titleFg).Shrink(0),
 		zp.Text(title).Size(12).Fg(titleFg).Ellipsis().Shrink(1).MinW(zp.Px(0)),
-		zp.Text(shortDir(dirOf(p))).Size(12).Fg(t.TextDim).Ellipsis().Shrink(2).MinW(zp.Px(0)),
+		zp.Text(where).Size(12).Fg(t.TextDim).Ellipsis().Shrink(2).MinW(zp.Px(0)),
 		note,
 		zp.Row().Grow(1),
 		zp.Row(
@@ -275,6 +278,9 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 			border = wait.WithAlpha(0.8)
 		}
 	}
+	if p.web != nil {
+		return pj.paneFrame(tb, p, t, focused, border, strip, pj.webBody(t, p), zp.Color{})
+	}
 	term := pj.terminal(p)
 	if s := rexOf(tb); s != nil && s.keymap.loaded && p.rexBlock != "" {
 		term.CaptureKeys(true) // its keys go by the session's keymap
@@ -303,7 +309,11 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 	case p.finding != nil:
 		layers = append(layers, pj.findBar(t, p))
 	}
-	over := zp.Stack(layers...).Grow(1)
+	return pj.paneFrame(tb, p, t, focused, border, strip, zp.Stack(layers...).Grow(1), wait)
+}
+
+// paneFrame is a leaf pane's frame: its header strip over its body.
+func (pj *jumper) paneFrame(tb *tab, p *pane, t *zp.Theme, focused bool, border zp.Color, strip, over *zp.El, wait zp.Color) *zp.El {
 	pane := zp.Col(
 		strip,
 		over,
@@ -477,7 +487,12 @@ func (pj *jumper) thumb(tb *tab, p *pane) *zp.El {
 	}
 	t := pj.paneChrome(tb.focus)
 	if p.leaf() {
-		e := zp.TerminalPreview(t, p.term).Grow(1).Radius(4).Clip()
+		var e *zp.El
+		if p.web != nil {
+			e = webThumb(t, p)
+		} else {
+			e = zp.TerminalPreview(t, p.term).Grow(1).Radius(4).Clip()
+		}
 		if p == tb.focus && !tb.root.leaf() {
 			e.Border(1, t.Accent.WithAlpha(0.8))
 		}

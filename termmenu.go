@@ -32,6 +32,11 @@ func (pj *jumper) termMenuItems(p *pane) *zp.El {
 		zp.MenuSeparator(t),
 		item("find", "Find…", cmdFind),
 		item("quickview", "Quick View", cmdQuickView),
+	}
+	if l := pj.menuLink; l != nil && l.ID == p.id && !l.File && webLink(l.URL) {
+		items = append(items, zp.MenuItem(t, "tm.web", "Open in Web Pane", "Ctrl+Shift+Click"))
+	}
+	items = append(items,
 		zp.MenuItem(t, "tm.clear", "Clear Scrollback", ""),
 		zp.MenuSeparator(t),
 		item("split-right", "Split Right", cmdSplitRight),
@@ -45,7 +50,7 @@ func (pj *jumper) termMenuItems(p *pane) *zp.El {
 		item("zoom-in", "Zoom In", cmdZoomIn),
 		item("zoom-out", "Zoom Out", cmdZoomOut),
 		item("zoom-reset", "Reset Zoom", cmdZoomReset),
-	}
+	)
 	items = append(items, pj.rexTermMenu(p)...)
 	return zp.Menu(t, items...).MinW(zp.Px(240))
 }
@@ -63,7 +68,7 @@ func (pj *jumper) termMenuEvent(ev zp.Event) bool {
 		// zeropoint opened it (El.ContextMenu): the pane takes the
 		// keyboard, and the menu's clicks are its.
 		_, t, p := pj.paneOf(e.ID)
-		if p == nil || e.ID != p.id || !p.leaf() {
+		if p == nil || e.ID != p.id || !p.leaf() || p.web != nil { // a page's menu is its own
 			return false
 		}
 		if t == pj.current() {
@@ -93,6 +98,11 @@ func (pj *jumper) termMenuEvent(ev zp.Event) bool {
 			pj.saveOutput(p)
 		case "quickview":
 			pj.quickViewMenu(p)
+		case "web":
+			if l := pj.menuLink; l != nil {
+				pj.menuLink = nil
+				pj.openWebTab(l.URL)
+			}
 		default: // a command's, by its name
 			pj.command(what)
 		}

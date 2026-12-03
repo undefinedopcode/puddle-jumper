@@ -1,0 +1,289 @@
+package main
+
+import (
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+
+	zp "github.com/undefinedopcode/zeropoint"
+	"github.com/undefinedopcode/zeropoint/web"
+)
+
+// Web panes: a page in a pane, beside the terminals, shown by zeropoint's
+// own engine (no scripts). Its toolbar has Back, Forward, Reload (Stop
+// while loading), the address and the reader view. One opens from the
+// palette (Web Page), or a web link in a terminal with Ctrl+Shift+click
+// (or its menu's Open in Web Pane); a link the page opens in a new window
+// opens in a new web tab. Cookies and the HTTP cache are kept between
+// runs, as a browser keeps them.
+
+const cmdWebPane = "web-pane"
+
+// webPane is a leaf pane's page.
+type webPane struct {
+	z       *web.Zero
+	addr    string // the address bar's text
+	editing bool   // being typed in: the page's moves leave it alone
+	theme   *zp.Theme
+}
+
+var (
+	iconGlobe   = lucide("globe")
+	iconBack    = lucide("arrow-left")
+	iconForward = lucide("arrow-right")
+	iconReload  = lucide("rotate-cw")
+	iconStop    = lucide("x")
+	iconReader  = lucide("book-open")
+)
+
+// webFetcher is what web panes fetch with: one for them all, so they
+// share cookies and the cache.
+func (pj *jumper) webFetcher() web.Fetcher {
+	if pj.webFetch == nil {
+		pj.webFetch = web.NewBrowserFetcher("puddle-jumper")
+	}
+	return pj.webFetch
+}
+
+// newWebPane is a pane showing loc ("": an empty page, to type an address
+// into).
+func (pj *jumper) newWebPane(loc string) *pane {
+	z := web.NewZero(web.ZeroOptions{Fetcher: pj.webFetcher(), Theme: pj.theme})
+	p := &pane{id: pj.id("pane"), web: &webPane{z: z, theme: pj.theme}}
+	if loc == "" {
+		z.LoadHTML("", "about:blank")
+	} else {
+		p.web.addr = loc
+		z.Load(loc)
+	}
+	return p
+}
+
+// openWebTab opens a tab with a web pane after the current one.
+func (pj *jumper) openWebTab(loc string) {
+	w := pj.space()
+	p := pj.newWebPane(loc)
+	at := min(w.active+1, len(w.tabs))
+	w.tabs = append(w.tabs[:at], append([]*tab{{id: pj.id("tab"), root: p, focus: p}}, w.tabs[at:]...)...)
+	pj.show(at)
+	if loc == "" {
+		pj.focusTo = p.id + ".addr"
+	}
+}
+
+// close stops what a leaf pane runs: its terminal or its page.
+func (p *pane) close() {
+	switch {
+	case p.term != nil:
+		p.term.Close()
+	case p.web != nil:
+		p.web.z.Close()
+	}
+}
+
+// webTitle is a web pane's title: the page's, or its address.
+func webTitle(p *pane) string {
+	s := p.web.z.Status()
+	switch {
+	case s.Title != "":
+		return s.Title
+	case s.URL != "" && s.URL != "about:blank":
+		return s.URL
+	}
+	return "New Page"
+}
+
+// webHost is the site a web pane shows (its header's second line).
+func webHost(p *pane) string {
+	u, err := url.Parse(p.web.z.Status().URL)
+	if err != nil {
+		return ""
+	}
+	switch u.Scheme {
+	case "file":
+		return shortDir(filepath.Dir(filepath.FromSlash(u.Path)))
+	case "http", "https":
+		return strings.TrimPrefix(u.Host, "www.")
+	}
+	return ""
+}
+
+// webBody is a web pane's toolbar and page.
+func (pj *jumper) webBody(t *zp.Theme, p *pane) *zp.El {
+	wp := p.web
+	if wp.theme != pj.theme {
+		wp.z.SetTheme(pj.theme)
+		wp.theme = pj.theme
+	}
+	s := wp.z.Status()
+	if !wp.editing {
+		wp.addr = s.URL
+		if wp.addr == "about:blank" {
+			wp.addr = ""
+		}
+	}
+	button := func(what string, icon *zp.IconImage, tip string, on bool) *zp.El {
+		return disable(zp.IconButton(t, p.id+"."+what, icon).Size(14).Tooltip(tip), !on)
+	}
+	reload := button("reload", iconReload, "Reload (F5)", s.URL != "" && s.URL != "about:blank")
+	if s.Loading {
+		reload = button("stop", iconStop, "Stop", true)
+	}
+	reader := button("reader", iconReader, "Reader view", wp.z.CanRead())
+	if wp.z.Reader() {
+		reader.Bg(t.Accent.WithAlpha(0.25)).Tooltip("Back to the page")
+	}
+	addr := zp.TextInput(t, p.id+".addr", wp.addr).Placeholder("Search or type an address").
+		W(zp.Auto).Grow(1).MinW(zp.Px(0))
+	bar := zp.Row(
+		button("back", iconBack, "Back (Alt+Left)", s.CanBack),
+		button("forward", iconForward, "Forward (Alt+Right)", s.CanForward),
+		reload,
+		addr,
+		reader,
+	).Align(zp.Center).Gap(4).Padding(2, 2, 4, 2)
+	// Progress: a line under the bar while it loads.
+	progress := zp.Row().H(zp.Px(2)).Shrink(0)
+	if s.Loading {
+		progress.Kids(zp.Row().W(zp.Pct(max(0.05, s.Progress) * 100)).H(zp.Px(2)).Bg(t.Accent))
+	}
+	view := zp.WebView(pj.theme, p.id, wp.z).Grow(1).H(zp.Px(0)).Radius(7).Clip()
+	return zp.Col(bar, progress, view).Grow(1)
+}
+
+// webThumb is a web pane's preview in the sidebar.
+func webThumb(t *zp.Theme, p *pane) *zp.El {
+	return zp.Col(
+		zp.Icon(iconGlobe, 20).Fg(t.TextDim),
+		zp.Text(webTitle(p)).Size(10).Fg(t.TextDim).Ellipsis().MaxW(zp.Pct(90)),
+	).Align(zp.Center).Justify(zp.Center).Gap(4).Grow(1).Bg(t.Window).Radius(4).Clip()
+}
+
+// address is what was typed in the address bar as a place to go: an
+// address or a file, or else words to search for.
+func address(s string) string {
+	s = strings.TrimSpace(s)
+	switch {
+	case s == "":
+		return ""
+	case strings.Contains(s, "://"), strings.HasPrefix(s, "about:"),
+		strings.HasPrefix(s, "/"), strings.HasPrefix(s, "~/"), strings.HasPrefix(s, "./"):
+		return s
+	case strings.HasPrefix(s, "localhost"):
+		return "http://" + s
+	}
+	if !strings.ContainsAny(s, " \t") && strings.Contains(s, ".") {
+		if _, err := os.Stat(s); err == nil {
+			return s
+		}
+		return "https://" + s
+	}
+	return "https://html.duckduckgo.com/html/?q=" + url.QueryEscape(s)
+}
+
+// webPaneOf is the web pane an element ID is of (its view, or part of
+// its toolbar).
+func (pj *jumper) webPaneOf(id string) (*tab, *pane, string) {
+	pid, part, _ := strings.Cut(id, ".")
+	_, t, p := pj.paneOf(pid)
+	if p == nil || p.web == nil || p.id != pid {
+		return nil, nil, ""
+	}
+	return t, p, part
+}
+
+// webEvent handles web panes' events; it reports whether ev was one.
+func (pj *jumper) webEvent(ev zp.Event) bool {
+	switch e := ev.(type) {
+	case zp.Click:
+		t, p, part := pj.webPaneOf(e.ID)
+		if p == nil {
+			return false
+		}
+		z := p.web.z
+		switch part {
+		case "back":
+			z.Back()
+		case "forward":
+			z.Forward()
+		case "reload":
+			z.Reload()
+		case "stop":
+			z.Stop()
+		case "reader":
+			z.SetReader(!z.Reader())
+		default:
+			return false
+		}
+		p.web.editing = false
+		pj.focus(t, p)
+		return true
+	case zp.TextChanged:
+		_, p, part := pj.webPaneOf(e.ID)
+		if p == nil || part != "addr" {
+			return false
+		}
+		p.web.addr, p.web.editing = e.Text, true
+		return true
+	case zp.Submit:
+		t, p, part := pj.webPaneOf(e.ID)
+		if p == nil || part != "addr" {
+			return false
+		}
+		if loc := address(e.Text); loc != "" {
+			p.web.z.Load(loc)
+			p.web.addr, p.web.editing = loc, false
+			pj.focus(t, p)
+		}
+		return true
+	case zp.WebNavigated:
+		_, p, _ := pj.webPaneOf(e.ID)
+		if p == nil {
+			return false
+		}
+		p.web.editing = false
+		return true
+	case zp.WebTitleChanged:
+		_, p, _ := pj.webPaneOf(e.ID)
+		if p == nil {
+			return false
+		}
+		p.title = e.Title
+		return true
+	case zp.WebLoaded:
+		_, p, _ := pj.webPaneOf(e.ID)
+		return p != nil
+	case zp.WebOpenRequested:
+		_, p, _ := pj.webPaneOf(e.ID)
+		if p == nil {
+			return false
+		}
+		u, err := url.Parse(e.URL)
+		if err == nil && e.NewWindow && (u.Scheme == "http" || u.Scheme == "https" || u.Scheme == "file") {
+			pj.openWebTab(e.URL)
+			return true
+		}
+		open := pj.browser
+		if open == nil {
+			open = openBrowser
+		}
+		pj.reportErr(open(e.URL))
+		return true
+	}
+	return false
+}
+
+// webLink says whether a link is one a web pane shows.
+func webLink(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https")
+}
+
+// savedURL is the page a web pane saves in the session.
+func savedURL(p *pane) string {
+	if u := p.web.z.Status().URL; u != "" {
+		return u
+	}
+	return "about:blank"
+}

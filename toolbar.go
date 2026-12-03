@@ -236,11 +236,22 @@ func (pj *jumper) statusBar(t *zp.Theme) *zp.El {
 			left += said
 		}
 		var info []string
-		if p.cols > 0 {
+		switch {
+		case p.web != nil: // a page: where it is, and that it's the reader view
+			if s := p.web.z.Status(); s.Loading {
+				info = append(info, "Loading…")
+			}
+			if p.web.z.Reader() {
+				info = append(info, "Reader view")
+			}
+			info = append(info, webHost(p))
+		case p.cols > 0:
 			info = append(info, fmt.Sprintf("%d × %d", p.cols, p.rows))
 		}
-		info = append(info, fmt.Sprintf("scrollback %d", p.scrollback))
-		info = append(info, pj.settings.resolve(p.profile).scheme)
+		if p.web == nil {
+			info = append(info, fmt.Sprintf("scrollback %d", p.scrollback))
+			info = append(info, pj.settings.resolve(p.profile).scheme)
+		}
 		right = strings.Join(info, "   ·   ")
 	}
 	if pj.statusMsg != "" {

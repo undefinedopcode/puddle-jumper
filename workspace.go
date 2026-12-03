@@ -76,9 +76,7 @@ func (pj *jumper) closeSpace(w *workspace) {
 	}
 	for _, t := range w.tabs {
 		for _, p := range t.root.leaves() {
-			if p.term != nil {
-				p.term.Close()
-			}
+			p.close()
 		}
 	}
 	pj.spaces = slices.Delete(pj.spaces, i, i+1)
