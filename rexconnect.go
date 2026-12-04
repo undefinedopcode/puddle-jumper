@@ -30,7 +30,8 @@ type rexConnect struct {
 	sessions  []rexListed
 	choice    string // the session picked; "" a new one
 	gen       int    // the listing's, so a cancelled one's answer is dropped
-	move      *tab   // Move Window to Other Session: the window moved
+	started   time.Time
+	move      *tab // Move Window to Other Session: the window moved
 }
 
 type rexListed struct{ id, label string }
@@ -53,7 +54,7 @@ func (pj *jumper) askRexAddress(last string) {
 		}
 	}
 	q := question{title: "New Rex Tab", pick: true, allowOther: true, items: items, selected: "unix:",
-		placeholder: "http://host:port, https:// for TLS, or unix:",
+		placeholder: "http://host:port, https:// for TLS, ssh://user@host, or unix:",
 		note:        "A server saved, this computer's, or another's address.",
 		done: func(text, id string) {
 			addr := strings.TrimSpace(text + id)
@@ -81,6 +82,7 @@ func (pj *jumper) chooseRexSession(addr, name string) {
 	}
 	d.gen++
 	d.stage, d.addr, d.name, d.err, d.untrusted, d.choice = "connecting", addr, name, "", nil, ""
+	d.started = time.Now()
 	ep, err := rex.ParseAddress(addr)
 	if err != nil {
 		d.stage, d.err = "failed", fmt.Sprintf("“%s” is not a server address: %v", addr, err)
@@ -231,7 +233,11 @@ func (pj *jumper) rexConnectView() *zp.El {
 	rows := []*zp.El{zp.Text("New Rex Tab").Bold().Size(t.FontSize + 2)}
 	switch d.stage {
 	case "connecting":
-		rows = append(rows, zp.Spinner(t, 16, "Connecting to "+where+"…"), buttons(cancel))
+		rows = append(rows, zp.Spinner(t, 16, "Connecting to "+where+"…"))
+		for _, n := range pj.sshNotesSince(d.started, hostOfAddress(d.addr)) { // ssh's: a Duo push…
+			rows = append(rows, note(n))
+		}
+		rows = append(rows, buttons(cancel))
 	case "failed":
 		rows = append(rows, zp.Text("Could not connect to "+where+".").Bold(), note(d.err),
 			buttons(zp.Button(t, "rexc.back", "Back"), zp.PrimaryButton(t, "rexc.retry", "Try Again")))
@@ -491,10 +497,13 @@ func (pj *jumper) serversPage() *zp.El {
 			pj.field("Session", "Attached to, or made.", zp.TextInput(t, "set.srv.session", sel.Session).Placeholder("main").W(zp.Px(240))))
 	} else {
 		form = append(form,
-			pj.field("Address", "http://host:port (https:// for TLS), or unix: for this computer's.", zp.TextInput(t, "set.srv.addr", sel.Address).Placeholder("http://host:port").W(zp.Px(240))),
-			pj.section("Signing in",
+			pj.field("Address", "http://host:port (https:// for TLS), ssh://user@host (over ssh, with your keys and ~/.ssh/config), or unix: for this computer's.",
+				zp.TextInput(t, "set.srv.addr", sel.Address).Placeholder("http://host:port").W(zp.Px(240))))
+		if !strings.HasPrefix(strings.TrimSpace(sel.Address), "ssh://") { // ssh signs in itself
+			form = append(form, pj.section("Signing in",
 				pj.field("Sign-in command", "Gets through an auth proxy in front of the server.", zp.TextInput(t, "set.srv.signin", sel.SignIn).W(zp.Px(240))),
 				pj.field("Certificate login", "Puts a new SSH certificate in the agent.", zp.TextInput(t, "set.srv.cert", sel.CertLogin).W(zp.Px(240)))))
+		}
 	}
 	return page(zp.Row(list.H(zp.Px(260)), zp.Col(form...).Grow(1).MinW(zp.Px(0))).Gap(16))
 }

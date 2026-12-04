@@ -347,11 +347,14 @@ func (s *rexSession) isLocal() bool {
 	if ep.Socket != "" {
 		return true
 	}
-	u, err := url.Parse(ep.URL)
-	if err != nil {
-		return false
+	h := ep.SSH.Host
+	if !ep.IsSSH() {
+		u, err := url.Parse(ep.URL)
+		if err != nil {
+			return false
+		}
+		h = u.Hostname()
 	}
-	h := u.Hostname()
 	ip := net.ParseIP(h)
 	return h == "localhost" || (ip != nil && ip.IsLoopback())
 }

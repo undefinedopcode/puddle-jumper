@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -73,6 +74,9 @@ type rexSignIns struct {
 // signInKey is a server as its sign-ins are kept: its http(s) address
 // without an account.
 func signInKey(ep client.Endpoint) string {
+	if ep.IsSSH() {
+		return ep.SSH.String() // ssh signs in itself
+	}
 	if ep.Socket != "" {
 		return "unix:" + ep.Socket
 	}
@@ -156,6 +160,10 @@ type rexAuth struct {
 	certLogin string // the certificate login command
 	keys      keychain
 	browser   func(url string) error
+	// An ssh:// server's login (sshlogin.go): ssh's messages, and its
+	// SSH_ASKPASS.
+	sshStderr io.Writer
+	sshEnv    []string
 }
 
 // rexAuthFor is how addr is signed in to.
@@ -168,6 +176,9 @@ func (pj *jumper) rexAuthFor(addr string) rexAuth {
 	}
 	a := rexAuth{ins: &pj.rexSignIns, trust: pj.trust(), keys: pj.keychain, browser: pj.browser,
 		command: os.Getenv(authCommandEnv), certLogin: os.Getenv(certLoginCommandEnv)}
+	if ep, err := rex.ParseAddress(addr); err == nil && ep.IsSSH() {
+		a.sshStderr, a.sshEnv = pj.sshLoginFor(addr)
+	}
 	for _, sv := range pj.settings.Servers {
 		if sv.Kind == "rex" && sameRexAddress(sv.Address, addr) {
 			if c := strings.TrimSpace(sv.SignIn); c != "" {
@@ -181,6 +192,11 @@ func (pj *jumper) rexAuthFor(addr string) rexAuth {
 	return a
 }
 
+// options are Dial's for ep: the sign-in's headers, the trust, ssh's.
+func (a rexAuth) options(ep client.Endpoint) rex.Options {
+	return rex.Options{Trust: a.trust, Header: a.ins.get(ep).headers(), SSHStderr: a.sshStderr, SSHEnv: a.sshEnv}
+}
+
 // sameRexAddress reports whether two addresses name one server.
 func sameRexAddress(a, b string) bool {
 	ea, err1 := rex.ParseAddress(a)
@@ -191,9 +207,9 @@ func sameRexAddress(a, b string) bool {
 // dial connects to a server, signing in as it asks to (off the app's
 // goroutine: a sign-in may wait on a browser, or a passphrase).
 func (a rexAuth) dial(ctx context.Context, ep client.Endpoint) (*rex.Conn, error) {
-	c, err := rex.Dial(ctx, ep, rex.Options{Trust: a.trust, Header: a.ins.get(ep).headers()})
+	c, err := rex.Dial(ctx, ep, a.options(ep))
 	var r *client.Refused
-	if err == nil || !errors.As(err, &r) || ep.Socket != "" {
+	if err == nil || !errors.As(err, &r) || ep.Socket != "" || ep.IsSSH() {
 		return c, err
 	}
 	signedIn, why := false, err
@@ -249,7 +265,7 @@ func (a rexAuth) dial(ctx context.Context, ep client.Endpoint) (*rex.Conn, error
 	if !signedIn {
 		return nil, &signInError{why}
 	}
-	c, err = rex.Dial(ctx, ep, rex.Options{Trust: a.trust, Header: a.ins.get(ep).headers()})
+	c, err = rex.Dial(ctx, ep, a.options(ep))
 	if errors.As(err, &r) {
 		return nil, &signInError{err}
 	}

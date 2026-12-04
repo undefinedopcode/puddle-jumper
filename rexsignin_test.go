@@ -378,3 +378,13 @@ func TestRexOIDCSignIn(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+// An ssh:// server signs in with ssh: its sign-ins are kept apart by
+// its whole address.
+func TestSignInKeySSH(t *testing.T) {
+	a, _ := rex.ParseAddress("ssh://me@build:2222/run/x.sock")
+	b, _ := rex.ParseAddress("ssh://you@build:2222/run/x.sock")
+	if signInKey(a) != "ssh://me@build:2222/run/x.sock" || signInKey(a) == signInKey(b) {
+		t.Errorf("%q %q", signInKey(a), signInKey(b))
+	}
+}

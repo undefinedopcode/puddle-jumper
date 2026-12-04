@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -60,8 +61,9 @@ func LocalSocket() string {
 }
 
 // ParseAddress reads a server's address: http(s)://[ACCOUNT@]host[:port]
-// (ws and wss too), host:port, unix:///path or a bare socket path, or
-// "unix:" (or "") for this computer's server.
+// (ws and wss too), host:port, ssh://[USER@]host[:port][/socket] (over
+// the system's ssh), unix:///path or a bare socket path, or "unix:" (or
+// "") for this computer's server.
 func ParseAddress(s string) (client.Endpoint, error) {
 	s = strings.TrimSpace(s)
 	if s == "unix:" || s == "unix://" {
@@ -77,6 +79,10 @@ type Options struct {
 	ReconnectToken string        // an earlier connection's, to be given back the same client
 	Trust          *Trust        // certificates trusted by their hash (nil: the system's only)
 	Timeout        time.Duration // the connection and each request (0: 10s)
+	// An ssh:// server's login: where ssh's messages go (the host's text,
+	// a Duo push), and what's added to its environment (SSH_ASKPASS).
+	SSHStderr io.Writer
+	SSHEnv    []string
 }
 
 // Conn is a connection to a server.
@@ -95,8 +101,9 @@ func Dial(ctx context.Context, ep client.Endpoint, o Options) (*Conn, error) {
 	}
 	var untrusted *UntrustedError
 	co := client.Options{Name: o.Name, Kind: "app", Revision: client.MaxRevision, Timeout: o.Timeout,
-		Events: 4096, Header: o.Header, ReconnectToken: o.ReconnectToken, Manual: true}
-	if ep.Socket == "" {
+		Events: 4096, Header: o.Header, ReconnectToken: o.ReconnectToken, Manual: true,
+		SSHStderr: o.SSHStderr, SSHEnv: o.SSHEnv}
+	if ep.Socket == "" && !ep.IsSSH() {
 		co.HTTPClient = &http.Client{Transport: &http.Transport{
 			Proxy:           http.ProxyFromEnvironment,
 			TLSClientConfig: o.Trust.config(hostname(ep), func(e *UntrustedError) { untrusted = e }),
@@ -182,6 +189,12 @@ func NewKey() string {
 
 // hostOf is an endpoint's host:port, or its socket.
 func hostOf(ep client.Endpoint) string {
+	if ep.IsSSH() {
+		if ep.SSH.Port != "" {
+			return net.JoinHostPort(ep.SSH.Host, ep.SSH.Port)
+		}
+		return ep.SSH.Host
+	}
 	if ep.Socket != "" {
 		return ep.Socket
 	}

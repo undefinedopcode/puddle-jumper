@@ -149,3 +149,17 @@ func TestDialServer(t *testing.T) {
 		t.Fatalf("two sessions: %v / %v", r1, r2)
 	}
 }
+
+// An ssh:// address: its host as shown, and no TLS for it.
+func TestSSHAddress(t *testing.T) {
+	ep, err := ParseAddress(" ssh://me@build:2222/run/x.sock ")
+	if err != nil || !ep.IsSSH() {
+		t.Fatal(ep, err)
+	}
+	if h := hostOf(ep); h != "build:2222" {
+		t.Errorf("hostOf %q", h)
+	}
+	if h := hostname(ep); h != "build" {
+		t.Errorf("hostname %q", h)
+	}
+}
