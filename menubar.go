@@ -92,6 +92,7 @@ func (pj *jumper) menuBar() ([]zp.MenuBarItem, map[string]func()) {
 		sep,
 		disabled(cmd(cmdFind, "&Find…"), none),
 		disabled(cmd(cmdQuickView, "&Quick View"), none),
+		disabled(cmd(cmdDevTools, "&Developer Tools"), pj.focused() == nil || pj.focused().web == nil),
 		sep,
 		disabled(cmd(cmdShotRegion, "Screenshot &Region…"), none),
 		disabled(cmd(cmdShotTerm, "Screenshot &Terminal"), none),

@@ -130,3 +130,55 @@ func TestAddress(t *testing.T) {
 		}
 	}
 }
+
+// F12 (the devtools command) opens the focused web pane's console
+// beside its page; its prompt runs what's typed; its close button and
+// the command again close it.
+func TestWebPaneDevTools(t *testing.T) {
+	pj := webJumper(t)
+	pj.openWebTab("https://e.com/a")
+	p := pj.current().focus
+	loaded(t, p)
+	dev := p.web.dev
+	if dev == nil || dev.Open {
+		t.Fatal("devtools open at first")
+	}
+	found := false
+	for _, s := range shortcuts {
+		if s.ID == cmdDevTools && s.Key == web.KeyF12 {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("F12 isn't the devtools' key")
+	}
+	pj.command(cmdDevTools)
+	if !dev.Open {
+		t.Fatal("the command didn't open devtools")
+	}
+	if e := pj.webBody(pj.theme, p); e == nil {
+		t.Fatal("no body")
+	}
+	pj.webEvent(zp.TextChanged{ID: p.id + ".dev.prompt", Text: "1 + 1"})
+	if !pj.webEvent(zp.Submit{ID: p.id + ".dev.prompt", Text: "1 + 1"}) {
+		t.Fatal("the prompt's Enter wasn't taken")
+	}
+	ran := false
+	for _, l := range p.web.z.ConsoleSince(0) {
+		if l.Level == "input" && l.Text == "1 + 1" {
+			ran = true
+		}
+	}
+	if !ran {
+		t.Errorf("the prompt didn't run: %+v", p.web.z.ConsoleSince(0))
+	}
+	pj.webEvent(zp.Click{ID: p.id + ".dev.close"})
+	if dev.Open {
+		t.Error("close didn't close it")
+	}
+	pj.command(cmdDevTools)
+	pj.command(cmdDevTools)
+	if dev.Open {
+		t.Error("the command twice left it open")
+	}
+}

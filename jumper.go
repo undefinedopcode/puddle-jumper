@@ -232,6 +232,8 @@ var shortcuts = []zp.Shortcut{
 	{ID: cmdShotRegion, Key: 's', Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdShotTerm, Key: 'p', Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdFocusToasts, Key: 'j', Mods: zp.ModCtrl | zp.ModShift},
+	{ID: cmdDevTools, Key: web.KeyF12},
+	{ID: cmdDevTools, Key: 'i', Mods: zp.ModCtrl | zp.ModShift},
 	// Not plain Ctrl+Q: that's micro's quit, and the shell's XON.
 	{ID: cmdQuit, Key: 'q', Mods: zp.ModCtrl | zp.ModShift},
 	{ID: cmdShortcuts, Key: '?', Mods: zp.ModCtrl | zp.ModShift}, // Ctrl+? (Shift+/)
@@ -551,6 +553,8 @@ func (pj *jumper) command(id string) {
 		pj.quickViewCmd()
 	case cmdWebPane:
 		pj.openWebTab("")
+	case cmdDevTools:
+		pj.toggleDevTools()
 	case cmdSettings:
 		if pj.prefs.open {
 			pj.closePrefs()

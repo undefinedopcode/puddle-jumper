@@ -24,7 +24,10 @@ import (
 // $XDG_DATA_HOME/puddle-jumper/web/storage; what scripts log goes to
 // $XDG_STATE_HOME/puddle-jumper/web-console.log.
 
-const cmdWebPane = "web-pane"
+const (
+	cmdWebPane  = "web-pane"
+	cmdDevTools = "web-devtools"
+)
 
 // webPane is a leaf pane's page.
 type webPane struct {
@@ -32,6 +35,7 @@ type webPane struct {
 	addr    string // the address bar's text
 	editing bool   // being typed in: the page's moves leave it alone
 	theme   *zp.Theme
+	dev     *web.DevTools // the console beside the page (F12)
 }
 
 var (
@@ -110,6 +114,12 @@ func (pj *jumper) newWebPane(loc string) *pane {
 	z := web.NewZero(web.ZeroOptions{Fetcher: pj.webFetcher(), Theme: pj.theme,
 		Scripts: true, StorageDir: webStorageDir(), Console: webConsole})
 	p := &pane{id: pj.id("pane"), web: &webPane{z: z, theme: pj.theme}}
+	p.web.dev = web.NewDevTools(p.id + ".dev")
+	p.web.dev.Copy = func(s string) {
+		if pj.app != nil {
+			pj.app.SetClipboard(s)
+		}
+	}
 	if loc == "" {
 		z.LoadHTML("", "about:blank")
 	} else {
@@ -208,6 +218,9 @@ func (pj *jumper) webBody(t *zp.Theme, p *pane) *zp.El {
 		progress.Kids(zp.Row().W(zp.Pct(max(0.05, s.Progress) * 100)).H(zp.Px(2)).Bg(t.Accent))
 	}
 	view := zp.WebView(pj.theme, p.id, wp.z).Grow(1).H(zp.Px(0)).Radius(7).Clip()
+	if wp.dev != nil && wp.dev.Open {
+		view = wp.dev.View(t, wp.z, view).H(zp.Px(0))
+	}
 	return zp.Col(bar, progress, view).Grow(1)
 }
 
@@ -252,8 +265,60 @@ func (pj *jumper) webPaneOf(id string) (*tab, *pane, string) {
 	return t, p, part
 }
 
+// toggleDevTools opens or closes the focused web pane's devtools.
+func (pj *jumper) toggleDevTools() {
+	if p := pj.focused(); p != nil && p.web != nil && p.web.dev != nil {
+		p.web.dev.Toggle()
+	}
+}
+
+// devToolsEvent gives the web panes' devtools their events: those of
+// their own elements, where the focus is, and the focused pane's keys
+// (Up and Down in the prompt).
+func (pj *jumper) devToolsEvent(ev zp.Event) bool {
+	id := ""
+	switch e := ev.(type) {
+	case zp.Click:
+		id = e.ID
+	case zp.TextChanged:
+		id = e.ID
+	case zp.Submit:
+		id = e.ID
+	case zp.Toggled:
+		id = e.ID
+	case zp.SplitChanged:
+		id = e.ID
+	case zp.FocusMoved:
+		for _, s := range pj.spaces {
+			for _, t := range s.tabs {
+				for _, p := range t.root.leaves() {
+					if p.web != nil && p.web.dev != nil {
+						p.web.dev.Event(p.web.z, e)
+					}
+				}
+			}
+		}
+		return false // others need it too
+	case zp.KeyPress:
+		if p := pj.focused(); p != nil && p.web != nil && p.web.dev != nil && p.web.dev.Open {
+			return p.web.dev.Event(p.web.z, e)
+		}
+		return false
+	default:
+		return false
+	}
+	_, p, part := pj.webPaneOf(id)
+	if p == nil || p.web.dev == nil || !strings.HasPrefix(part, "dev.") {
+		return false
+	}
+	return p.web.dev.Event(p.web.z, ev)
+}
+
 // webEvent handles web panes' events; it reports whether ev was one.
 func (pj *jumper) webEvent(ev zp.Event) bool {
+	if pj.devToolsEvent(ev) {
+		return true
+	}
 	switch e := ev.(type) {
 	case zp.Click:
 		t, p, part := pj.webPaneOf(e.ID)

@@ -34,6 +34,7 @@ var otherLabels = map[string][2]string{
 	cmdZoomIn:        {"View", "Zoom In"},
 	cmdZoomOut:       {"View", "Zoom Out"},
 	cmdZoomReset:     {"View", "Reset Zoom"},
+	cmdDevTools:      {"Pane", "Developer Tools (a web page's console)"},
 }
 
 // groupOrder is the order the cheat sheet's groups come in.

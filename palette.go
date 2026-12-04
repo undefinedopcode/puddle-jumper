@@ -67,6 +67,9 @@ func (pj *jumper) palEntries() []palEntry {
 	cmd(cmdFind, "Find…", "Pane", "search look for")
 	cmd(cmdQuickView, "Quick View", "Pane", "preview file path show look open read")
 	cmd(cmdWebPane, "Web Page", "Tab", "browser browse site url address internet open new")
+	if p := pj.focused(); p != nil && p.web != nil {
+		cmd(cmdDevTools, "Developer Tools", "Pane", "web console javascript devtools inspect debug log errors")
+	}
 	cmd(cmdShotRegion, "Screenshot Region…", "Pane", "capture image picture copy")
 	cmd(cmdShotTerm, "Screenshot Terminal", "Pane", "capture image picture copy")
 	cmd(cmdNextPane, "Next Pane", "Pane", "focus")
