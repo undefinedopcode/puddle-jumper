@@ -40,6 +40,9 @@ from, are in [packaging/](packaging/README.md).
 
 On a Mac, `scripts/bundle-mac.sh` builds `bin/PuddleJumper.app`, with its
 icon, ready for `/Applications`.
+The macOS workflow (Actions → macOS → Run workflow) builds the same app
+for Apple silicon and keeps it, zipped, as the run's artifact; its file
+says how to fetch it without macOS's quarantine.
 
 To work on zeropoint at the same time, add a `go.work` (ignored by git)
 pointing at its checkout:

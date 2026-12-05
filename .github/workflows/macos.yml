@@ -1,0 +1,82 @@
+# PuddleJumper.app for Apple silicon, as scripts/bundle-mac.sh makes it
+# (ad hoc signed, not notarised), zipped as the run's artifact. Run it by
+# hand: Actions > macOS > Run workflow. To fetch it without the quarantine
+# a browser download gets (which makes macOS call an ad hoc signed app
+# "damaged"):
+#
+#   gh run download RUN -R undefinedopcode/puddle-jumper -n PuddleJumper-macOS-arm64
+#   ditto -x -k PuddleJumper-macOS-arm64.zip /Applications
+#
+# From a browser download: xattr -dr com.apple.quarantine PuddleJumper.app
+name: macOS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15   # Apple silicon
+    env:
+      GOWORK: 'off'
+      ZEROPOINT_BUILD_DIR: ${{ github.workspace }}/.build
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # libghostty-vt depends only on the Ghostty revision zeropoint's
+      # build.sh pins (and the Zig it's built with).
+      - name: Ghostty revision
+        id: rev
+        run: |
+          go mod download github.com/undefinedopcode/zeropoint
+          zp=$(go list -m -f '{{.Dir}}' github.com/undefinedopcode/zeropoint)
+          echo "ghostty=$(sed -n 's/^revision=//p' "$zp/scripts/build.sh")" >> "$GITHUB_OUTPUT"
+
+      - name: Restore libghostty-vt
+        id: ghostty
+        uses: actions/cache/restore@v4
+        with:
+          path: .build/ghostty-darwin-arm64
+          key: ghostty-darwin-arm64-${{ steps.rev.outputs.ghostty }}
+
+      - name: Zig
+        if: steps.ghostty.outputs.cache-hit != 'true'
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+
+      - name: Build
+        run: scripts/bundle-mac.sh bin
+
+      - name: Save libghostty-vt
+        if: steps.ghostty.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .build/ghostty-darwin-arm64
+          key: ${{ steps.ghostty.outputs.cache-primary-key }}
+
+      - name: Check and zip the app
+        run: |
+          exe=bin/PuddleJumper.app/Contents/MacOS/puddle-jumper
+          file "$exe"
+          otool -L "$exe"
+          codesign --verify --deep --strict bin/PuddleJumper.app
+          "$exe" -h 2>&1 | head -3
+          ditto -c -k --keepParent bin/PuddleJumper.app PuddleJumper-macOS-arm64.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PuddleJumper-macOS-arm64
+          path: PuddleJumper-macOS-arm64.zip
+          if-no-files-found: error
