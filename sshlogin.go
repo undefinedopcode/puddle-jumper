@@ -247,7 +247,7 @@ func (pj *jumper) sshNotesSince(t time.Time, host string) []string {
 func (pj *jumper) sshAskView() *zp.El {
 	t := pj.theme
 	if len(pj.ssh.asks) == 0 {
-		return zp.Modal(t, "sshask", false, zp.Col())
+		return modal(t, "sshask", false, zp.Col())
 	}
 	a := pj.ssh.asks[0]
 	note := func(s string) *zp.El { return zp.Text(s).Size(t.FontSize - 1).Fg(t.TextDim).Wrap() }
@@ -279,7 +279,7 @@ func (pj *jumper) sshAskView() *zp.El {
 	if n := len(pj.ssh.asks); n > 1 {
 		rows = append(rows, note(fmt.Sprintf("%d more questions from ssh after this one.", n-1)))
 	}
-	return zp.Modal(t, "sshask", true, zp.Col(rows...).Gap(12).W(zp.Px(460)))
+	return modal(t, "sshask", true, zp.Col(rows...).Gap(12).W(zp.Px(460)))
 }
 
 // sshAskEvent handles the question's events.

@@ -73,7 +73,7 @@ func (pj *jumper) keysView() *zp.El {
 	if pj.keys.open {
 		items = pj.keyHelp()
 	}
-	return zp.Modal(t, "keys", pj.keys.open, zp.ShortcutSheet(t, "keys", items, pj.keys.query))
+	return modal(t, "keys", pj.keys.open, zp.ShortcutSheet(t, "keys", items, pj.keys.query))
 }
 
 // keysEvent handles the cheat sheet's events.

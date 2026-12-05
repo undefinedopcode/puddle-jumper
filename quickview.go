@@ -727,7 +727,7 @@ func (pj *jumper) quickViewView() *zp.El {
 	t := pj.theme
 	q := &pj.qv
 	if !q.open {
-		return zp.Modal(t, "qv", false, zp.Col())
+		return modal(t, "qv", false, zp.Col())
 	}
 	_, _, p := pj.paneOf(q.pane)
 	var cs zp.ColorScheme
@@ -858,7 +858,7 @@ func (pj *jumper) quickViewView() *zp.El {
 		parts = append(parts, zp.Text(info).Size(12).Fg(t.TextDim))
 	}
 	box := zp.Col(parts...).Gap(10).W(zp.Px(980)).MaxW(zp.Pct(100)).H(zp.Px(640)).MaxH(zp.Pct(100))
-	return zp.Modal(t, "qv", true, box)
+	return modal(t, "qv", true, box)
 }
 
 // fileExists says which bare names (as ls prints) in a pane's terminal

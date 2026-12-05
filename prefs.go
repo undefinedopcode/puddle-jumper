@@ -163,7 +163,7 @@ func (pj *jumper) prefsView() *zp.El {
 			zp.IconButton(t, "set.close", zp.IconClose).Tooltip("Close (Escape)")).Align(zp.Center),
 		zp.SettingsView(t, &p.st, pj.prefsPages(), pj.prefsSettings()),
 	).Gap(14).W(zp.Px(w)).H(zp.Px(h))
-	return zp.Modal(t, "set", p.open, body)
+	return modal(t, "set", p.open, body)
 }
 
 // prefsPages are the settings' pages: their settings are prefsSettings';

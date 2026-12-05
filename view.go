@@ -530,3 +530,10 @@ func (pj *jumper) barTitle() string {
 	}
 	return pj.titleText()
 }
+
+// modal is zp.Modal with the command palette's backdrop, a light dim and
+// no blur: a backdrop blur samples the whole window behind it every frame,
+// which drags on a Mac's GPU.
+func modal(t *zp.Theme, id string, open bool, dialog *zp.El) *zp.El {
+	return zp.Modal(t, id, open, dialog).BackdropBlur(0).Bg(zp.Hex("#000000").WithAlpha(0.25))
+}

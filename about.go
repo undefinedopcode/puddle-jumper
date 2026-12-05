@@ -118,7 +118,7 @@ func (pj *jumper) openAbout() {
 
 func (pj *jumper) aboutView() *zp.El {
 	t := pj.theme
-	return zp.Modal(t, "about", pj.about.open, zp.AboutSheet(t, "about", pj.aboutInfo(), pj.about.copied))
+	return modal(t, "about", pj.about.open, zp.AboutSheet(t, "about", pj.aboutInfo(), pj.about.copied))
 }
 
 // aboutEvent handles the About dialog's events.

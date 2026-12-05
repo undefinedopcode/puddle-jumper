@@ -146,7 +146,7 @@ func (pj *jumper) schemeEditor() *zp.El {
 		zp.Text(note).Size(t.FontSize-1).Fg(t.TextDim),
 		zp.Row(zp.Spacer(), zp.Button(t, "se.cancel", "Cancel"), zp.PrimaryButton(t, "se.save", "Save and Use")).Gap(8),
 	).Gap(12).W(zp.Px(700))
-	return zp.Modal(t, "se", pj.schemeEdit != nil, body)
+	return modal(t, "se", pj.schemeEdit != nil, body)
 }
 
 // schemeEditEvent handles the editor's events; it reports whether ev

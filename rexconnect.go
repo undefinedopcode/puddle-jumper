@@ -263,7 +263,7 @@ func (pj *jumper) rexConnectView() *zp.El {
 	// Its address and its session are asked as prompts (askRexAddress,
 	// askRexSession): this is the rest, connecting and what went wrong.
 	shown := pj.rexConnect != nil && d.stage != "pick" && d.stage != ""
-	return zp.Modal(t, "rexc", shown, zp.Col(rows...).Gap(12).W(zp.Px(460)))
+	return modal(t, "rexc", shown, zp.Col(rows...).Gap(12).W(zp.Px(460)))
 }
 
 // rexDisplay is an address as shown: its host, or this computer.

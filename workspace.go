@@ -209,7 +209,7 @@ func (pj *jumper) spaceDialog() *zp.El {
 		zp.Col(label("Colour"), zp.Row(swatches...).Gap(2)).Gap(4),
 		zp.Row(zp.Spacer(), zp.Button(t, "ws.cancel", "Cancel"), zp.PrimaryButton(t, "ws.ok", ok)).Gap(8).Margin(6, 0, 0, 0),
 	).Gap(12).W(zp.Px(420))
-	return zp.Modal(t, "ws.dialog", pj.wsEdit != nil, body)
+	return modal(t, "ws.dialog", pj.wsEdit != nil, body)
 }
 
 // closeSpaceBox asks before closing a workspace with programs running.
