@@ -1,6 +1,7 @@
 # PuddleJumper for Fedora and other rpm distributions, from a binary built
 # by packaging/linux/build-binary.sh: packaging/rpm/build.sh passes the
-# binary (pj_binary), the checkout (pj_root) and the version (pj_version).
+# binary (pj_binary), the checkout (pj_root) and the version (pj_version),
+# and pj_angle when ANGLE is beside the binary (install-files.sh).
 # rpm finds the libraries it links itself.
 
 Name:           puddle-jumper
@@ -31,3 +32,6 @@ needs a Wayland desktop.
 %{_bindir}/puddle-jumper
 %{_datadir}/applications/puddle-jumper.desktop
 %{_datadir}/icons/hicolor/scalable/apps/puddle-jumper.svg
+%if 0%{?pj_angle}
+/usr/lib/zeropoint
+%endif

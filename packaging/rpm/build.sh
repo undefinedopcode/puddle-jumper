@@ -18,7 +18,8 @@ rpmbuild -bb "$here/puddle-jumper.spec" \
   --define "_topdir $work" \
   --define "pj_binary $bin" \
   --define "pj_root $root" \
-  --define "pj_version $("$root/packaging/linux/version.sh")"
+  --define "pj_version $("$root/packaging/linux/version.sh")" \
+  --define "pj_angle $([[ -f $(dirname "$bin")/angle/libGLESv2_angle.so ]] && echo 1 || echo 0)"
 mkdir -p "$out/$pkgs"
 rm -f "$out/$pkgs"/*.rpm
 cp "$work"/RPMS/*/*.rpm "$out/$pkgs/"

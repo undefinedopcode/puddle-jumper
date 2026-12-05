@@ -98,7 +98,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: puddle-jumper-linux-amd64
-          path: bin/puddle-jumper
+          path: bin/          # the binary, and ANGLE in bin/angle
           if-no-files-found: error
 
   deb:

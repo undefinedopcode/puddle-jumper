@@ -33,6 +33,14 @@ PuddleJumper's repositories use).
 The package is `puddle-jumper`, so it installs alongside the Qt app's
 `puddlejumper`.
 
+WebGL in web panes needs ANGLE. The packages carry zeropoint's pinned
+build of it in `/usr/lib/zeropoint` (about 11 MB), which
+`build-binary.sh` downloads from zeropoint's releases and checks against
+the SHA-256 in zeropoint's `scripts/angle/pin`. Where there's no build
+(aarch64, for now), the package has none, and web pages get no WebGL.
+A binary built by hand finds ANGLE once zeropoint's
+`scripts/angle/fetch.sh` has put it in `~/.cache/zeropoint/angle`.
+
 ## Arch Linux
 
 Add the repository to `/etc/pacman.conf`:
