@@ -278,3 +278,14 @@ func TestTabFilter(t *testing.T) {
 		t.Fatalf("shortcut: sidebar %v, filter %+v, focus %q, keys %q", pj.sidebarShown(), pj.tabFilter, pj.focusTo, keysOf(cmdFilterTabs))
 	}
 }
+
+// The style sheet is all understood, in light and dark themes: nothing
+// in it (the solid menus, say) is skipped.
+func TestStyleSheetUnderstood(t *testing.T) {
+	ss := styleSheet(&Settings{PaneGap: 6})
+	for i, th := range []*zp.Theme{&zp.DarkTheme, &zp.LightTheme} {
+		if p := ss.Check(th); len(p) > 0 {
+			t.Errorf("theme %d: %q", i, p)
+		}
+	}
+}

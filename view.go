@@ -12,8 +12,10 @@ import (
 )
 
 // style is what's easier said as a style sheet: the gaps between panes
-// (a split's divider, lit only while it's hovered or dragged), and pane
-// buttons that show while the pointer is over the pane.
+// (a split's divider, lit only while it's hovered or dragged), pane
+// buttons that show while the pointer is over the pane, and menus that
+// are solid rather than blurred (a mac-styled theme's menus blur what's
+// behind them, a pass over it every frame, which drags on a Mac's GPU).
 func styleSheet(s *Settings) *zp.StyleSheet {
 	return zp.MustStyleSheet(fmt.Sprintf(`
 .split > .divider { width: %[1]gpx; opacity: 0 }
@@ -23,6 +25,7 @@ func styleSheet(s *Settings) *zp.StyleSheet {
 .pane:hover .pane-buttons, .pane.active .pane-buttons { opacity: 1 }
 .card .card-close { opacity: 0 }
 .card:hover .card-close { opacity: 1 }
+.menu { backdrop-filter: none; background: var(--surface) }
 `, s.PaneGap))
 }
 
