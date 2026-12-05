@@ -1,0 +1,42 @@
+# PuddleJumper for Arch Linux, built from the checkout this file is in (CI
+# and a local `makepkg` alike): packaging/arch/build-repo.sh builds it into
+# a pacman repository.
+#
+#   cd packaging/arch && makepkg -si
+#
+# libghostty-vt is built by zeropoint's scripts/build.sh, from the Ghostty
+# revision it pins (downloaded and checked by that script), with the Zig it
+# needs: 0.17.1, pinned here rather than Arch's.
+
+pkgname=puddle-jumper
+_root=$(cd -- "${startdir:-$PWD}/../.." && pwd)
+# 0.1.0.r175.gabcdef0: the app's version, the commits, and the commit.
+pkgver=$(sed -n 's/^const appVersion = "\([0-9.]*\)"$/\1/p' "$_root/about.go").r$(git -C "$_root" rev-list --count HEAD).g$(git -C "$_root" rev-parse --short=7 HEAD)
+pkgrel=1
+pkgdesc='A terminal for local shells, tmux and Rex sessions, built on libghostty (Wayland)'
+arch=('x86_64' 'aarch64')
+url='https://github.com/undefinedopcode/puddle-jumper'
+license=('unknown')
+depends=('glibc' 'wayland' 'libglvnd' 'libxkbcommon' 'freetype2' 'fontconfig' 'hicolor-icon-theme')
+makedepends=('go' 'git' 'pkgconf')
+optdepends=('tmux: tmux sessions as tabs'
+            'openssh: ssh:// Rex servers'
+            'atlantis: a local Rex server')
+options=('!lto' '!debug')
+_zig=0.17.1
+source_x86_64=("https://ziglang.org/download/$_zig/zig-x86_64-linux-$_zig.tar.xz")
+sha256sums_x86_64=('3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a')
+source_aarch64=("https://ziglang.org/download/$_zig/zig-aarch64-linux-$_zig.tar.xz")
+sha256sums_aarch64=('a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795')
+
+build() {
+  export ZEROPOINT_BUILD_DIR="$srcdir/build"
+  export ZIG="$srcdir/zig-$CARCH-linux-$_zig/zig"
+  export GOPATH="$srcdir/go" GOFLAGS='-mod=readonly -modcacherw'
+  export CGO_CPPFLAGS="$CPPFLAGS" CGO_CFLAGS="$CFLAGS" CGO_CXXFLAGS="$CXXFLAGS" CGO_LDFLAGS="$LDFLAGS"
+  "$_root/packaging/linux/build-binary.sh" "$srcdir/puddle-jumper"
+}
+
+package() {
+  "$_root/packaging/linux/install-files.sh" "$srcdir/puddle-jumper" "$pkgdir"
+}

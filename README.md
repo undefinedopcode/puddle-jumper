@@ -35,6 +35,9 @@ rebuild and run it again to update):
 scripts/install-desktop.sh --system   # --system --uninstall takes it away
 ```
 
+Arch, Debian/Ubuntu and Fedora packages, with repositories to install them
+from, are in [packaging/](packaging/README.md).
+
 On a Mac, `scripts/bundle-mac.sh` builds `bin/PuddleJumper.app`, with its
 icon, ready for `/Applications`.
 

@@ -1,0 +1,7 @@
+[puddle-jumper]
+name=PuddleJumper
+baseurl=https://github.com/undefinedopcode/puddle-jumper-packages/releases/download/
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=https://github.com/undefinedopcode/puddle-jumper-packages/releases/download/repodata/puddle-jumper.asc

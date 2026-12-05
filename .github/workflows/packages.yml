@@ -1,0 +1,267 @@
+# The Linux packages, as pacman, apt and dnf repositories on the GitHub
+# releases of a public repository (this one is private, and package
+# managers can't download from a private repository's releases). Run it by
+# hand: Actions > Linux packages > Run workflow. See packaging/README.md.
+#
+#   arch-x86_64  the pacman repository: the package, puddle-jumper.db
+#   deb          a flat apt repository: the .deb, Packages, InRelease
+#   rpm-x86_64   the .rpm
+#   repodata     the dnf metadata naming it as rpm-x86_64/NAME.rpm, for
+#                baseurl=…/releases/download/ (dnf asks for
+#                BASEURL/repodata/repomd.xml, and assets can't be in
+#                folders); also puddle-jumper.repo
+#
+# The deb and the rpm hold one binary, built on Ubuntu 24.04 (zeropoint
+# needs Wayland 1.22, newer than Debian 12's), so it runs on that and
+# anything newer: Debian 13, current Fedora. Arch's is built on Arch.
+#
+# Settings (Settings > Secrets and variables > Actions):
+#   secret PACKAGES_TOKEN    a fine-grained token with Contents: read and
+#                            write on the packages repository
+#   variable PACKAGES_REPO   the packages repository (default
+#                            undefinedopcode/puddle-jumper-packages); it
+#                            needs at least one commit, for its releases
+#   secret ARCH_SIGNING_KEY  the signing key, as for atlantis; without it
+#                            the repositories are unsigned
+name: Linux packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to the packages repository (from main only); otherwise just build
+        type: boolean
+        default: true
+
+concurrency:
+  group: packages
+  cancel-in-progress: false   # a half-replaced release is worse than a wait
+
+jobs:
+  binary:
+    runs-on: ubuntu-24.04
+    env:
+      ZEROPOINT_BUILD_DIR: ${{ github.workspace }}/.build
+      GOWORK: 'off'
+    steps:
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends pkg-config \
+            libwayland-dev libegl-dev libgles-dev libxkbcommon-dev libfreetype-dev libfontconfig-dev
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # libghostty-vt depends only on the Ghostty revision zeropoint's
+      # build.sh pins (and the Zig it's built with).
+      - name: Ghostty revision
+        id: rev
+        run: |
+          go mod download github.com/undefinedopcode/zeropoint
+          zp=$(go list -m -f '{{.Dir}}' github.com/undefinedopcode/zeropoint)
+          echo "ghostty=$(sed -n 's/^revision=//p' "$zp/scripts/build.sh")" >> "$GITHUB_OUTPUT"
+
+      - name: Restore libghostty-vt
+        id: ghostty
+        uses: actions/cache/restore@v4
+        with:
+          path: .build/ghostty-linux-amd64
+          key: ghostty-linux-amd64-ubuntu-24.04-${{ steps.rev.outputs.ghostty }}
+
+      - name: Zig
+        if: steps.ghostty.outputs.cache-hit != 'true'
+        run: |
+          # The version and checksum the Arch package pins.
+          zig=$(sed -n 's/^_zig=//p' packaging/arch/PKGBUILD)
+          sum=$(sed -n "s/^sha256sums_x86_64=('\(.*\)')$/\1/p" packaging/arch/PKGBUILD)
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "https://ziglang.org/download/$zig/zig-x86_64-linux-$zig.tar.xz"
+          echo "$sum  zig-x86_64-linux-$zig.tar.xz" | sha256sum -c
+          tar xf "zig-x86_64-linux-$zig.tar.xz"
+          echo "ZIG=$RUNNER_TEMP/zig-x86_64-linux-$zig/zig" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: packaging/linux/build-binary.sh bin/puddle-jumper
+
+      - name: Save libghostty-vt
+        if: steps.ghostty.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .build/ghostty-linux-amd64
+          key: ${{ steps.ghostty.outputs.cache-primary-key }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: puddle-jumper-linux-amd64
+          path: bin/puddle-jumper
+          if-no-files-found: error
+
+  deb:
+    needs: binary
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    env:
+      ARCH_SIGNING_KEY: ${{ secrets.ARCH_SIGNING_KEY }}
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Tools
+        run: |
+          apt-get update -qq
+          # The libraries too: dpkg-shlibdeps names the packages they're in.
+          apt-get install -y -qq --no-install-recommends git ca-certificates dpkg-dev apt-utils gnupg binutils \
+            libwayland-client0 libwayland-egl1 libegl1 libgles2 libxkbcommon0 libfreetype6 libfontconfig1
+          git config --system --add safe.directory '*'
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # the version counts the commits
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: puddle-jumper-linux-amd64
+          path: bin
+
+      - name: Signing key
+        if: env.ARCH_SIGNING_KEY != ''
+        run: |
+          printf '%s\n' "$ARCH_SIGNING_KEY" | gpg --batch --import
+          echo "GPG_KEY=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: packaging/deb/build.sh bin/puddle-jumper out
+
+      - name: Public key
+        if: env.GPG_KEY != ''
+        run: gpg --armor --export "$GPG_KEY" > out/puddle-jumper.asc
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: out/
+          if-no-files-found: error
+
+  rpm:
+    needs: binary
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    env:
+      ARCH_SIGNING_KEY: ${{ secrets.ARCH_SIGNING_KEY }}
+    steps:
+      - name: Tools
+        run: |
+          dnf -y -q install git-core rpm-build rpm-sign createrepo_c gnupg2 binutils
+          git config --system --add safe.directory '*'
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: puddle-jumper-linux-amd64
+          path: bin
+
+      - name: Signing key
+        if: env.ARCH_SIGNING_KEY != ''
+        run: |
+          printf '%s\n' "$ARCH_SIGNING_KEY" | gpg --batch --import
+          echo "GPG_KEY=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: |
+          packaging/rpm/build.sh bin/puddle-jumper out
+          cp packaging/rpm/puddle-jumper.repo out/repodata/
+
+      - name: Public key
+        if: env.GPG_KEY != ''
+        run: gpg --armor --export "$GPG_KEY" > out/repodata/puddle-jumper.asc
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpm
+          path: out/
+          if-no-files-found: error
+
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    env:
+      ARCH_SIGNING_KEY: ${{ secrets.ARCH_SIGNING_KEY }}
+    steps:
+      - name: Tools
+        run: |
+          pacman -Syu --noconfirm --needed git
+          git config --system --add safe.directory '*'   # the checkout isn't root's
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # pkgver counts the commits
+
+      - name: Dependencies
+        run: |
+          deps=$(bash -c 'startdir=$PWD/packaging/arch; source packaging/arch/PKGBUILD; echo ${depends[@]} ${makedepends[@]}')
+          pacman -S --noconfirm --needed $deps
+
+      - name: Signing key
+        if: env.ARCH_SIGNING_KEY != ''
+        run: |
+          printf '%s\n' "$ARCH_SIGNING_KEY" | gpg --batch --import
+          echo "GPG_KEY=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: packaging/arch/build-repo.sh repo
+
+      - name: Public key
+        if: env.GPG_KEY != ''
+        run: gpg --armor --export "$GPG_KEY" > repo/puddle-jumper.asc
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arch-x86_64
+          path: repo/
+          if-no-files-found: error
+
+  publish:
+    needs: [deb, rpm, arch]
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+      GH_REPO: ${{ vars.PACKAGES_REPO || 'undefinedopcode/puddle-jumper-packages' }}
+      SOURCE: ${{ github.repository }}@${{ github.sha }}
+    steps:
+      - name: Token
+        run: |
+          [ -n "$GH_TOKEN" ] || { echo "::error::No PACKAGES_TOKEN secret: a token that can write to $GH_REPO's releases"; exit 1; }
+
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: packaging/linux
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: arch-x86_64
+          path: arch
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: deb
+          path: deb
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: rpm
+          path: rpm
+
+      - name: Replace the releases' assets
+        run: |
+          packaging/linux/publish.sh arch-x86_64 arch "Arch Linux repository (x86_64)" "$SOURCE"
+          packaging/linux/publish.sh deb deb "Debian and Ubuntu repository (amd64)" "$SOURCE"
+          # The packages before the metadata that names them.
+          packaging/linux/publish.sh rpm-x86_64 rpm/rpm-x86_64 "Fedora packages (x86_64)" "$SOURCE"
+          packaging/linux/publish.sh repodata rpm/repodata "Fedora repository metadata" "$SOURCE"
