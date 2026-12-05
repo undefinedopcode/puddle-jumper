@@ -22,7 +22,7 @@ makedepends=('go' 'git' 'pkgconf')
 optdepends=('tmux: tmux sessions as tabs'
             'openssh: ssh:// Rex servers'
             'atlantis: a local Rex server')
-options=('!lto' '!debug')
+options=('!lto' '!debug' '!strip')  # install-files.sh strips the binary; ANGLE stays as pinned
 _zig=0.17.1
 source_x86_64=("https://ziglang.org/download/$_zig/zig-x86_64-linux-$_zig.tar.xz")
 sha256sums_x86_64=('3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a')
