@@ -38,7 +38,9 @@ func TestBaseTheme(t *testing.T) {
 	if th = baseTheme(s, breezeLight, true); th.Font != "Inter" {
 		t.Fatalf("ui font %q", th.Font)
 	}
-	if th = baseTheme(defaultSettings(), desktop.Appearance{}, false); th != zp.DarkTheme {
+	want := zp.DarkTheme
+	want.Tabs = zp.TabsButtons // (the terminals' tabs, in every look)
+	if th = baseTheme(defaultSettings(), desktop.Appearance{}, false); th != want {
 		t.Fatal("unread desktop changed the theme")
 	}
 	s.Colours = "dazzling"
@@ -63,7 +65,7 @@ func TestSchemeChromeWins(t *testing.T) {
 	if ct.IsLight() || ct.Text.Hex() != "#d0d4d8" || ct.Font != "Noto Sans" || ct.Accent.Hex() != "#3daee9" {
 		t.Fatalf("chrome: light %v text %s font %q accent %s", ct.IsLight(), ct.Text.Hex(), ct.Font, ct.Accent.Hex())
 	}
-	if zp.DarkTheme.Window.Hex() != "#262a33" {
+	if zp.DarkTheme.Window.Hex() != "#0e0f13" {
 		t.Fatal("DarkTheme written through")
 	}
 }

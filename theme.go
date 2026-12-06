@@ -129,7 +129,9 @@ func baseTheme(s *Settings, desk desktop.Appearance, ok bool) zp.Theme {
 	if s.UIFont != "" {
 		t.Font = s.UIFont
 	}
-	return t.WithLook(look)
+	t = t.WithLook(look)
+	t.Tabs = zp.TabsButtons // the terminals' tabs as buttons, in every look
+	return t
 }
 
 // applyTheme makes the window's theme what the settings and desktop say,
