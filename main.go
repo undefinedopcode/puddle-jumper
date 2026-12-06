@@ -20,6 +20,7 @@ func main() {
 		os.Exit(runAskpass(sock)) // ssh asking (sshlogin.go)
 	}
 	fixLaunchEnv()
+	startProfileToggle()
 	font := flag.String("font", "", "terminal font family (default: the settings')")
 	size := flag.Float64("size", 0, "terminal font size (default: the settings')")
 	tabs := flag.Int("tabs", 1, "tabs to open")
