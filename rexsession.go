@@ -734,10 +734,20 @@ func (s *rexSession) paneFor(block string) *pane {
 	return p
 }
 
+// syncThemes tells the server each pane's colours as they change (its
+// scheme, profile or the desktop's light or dark).
+func (s *rexSession) syncThemes() {
+	for block, p := range s.panes {
+		if st := s.streams[block]; st != nil {
+			s.sendTheme(p, st)
+		}
+	}
+}
+
 // sendTheme tells the server the pane's colours: it answers programs'
-// colour queries itself.
+// colour queries itself. Unchanged colours aren't sent again.
 func (s *rexSession) sendTheme(p *pane, st *rex.Stream) {
-	cs := s.pj.scheme(s.pj.settings.resolve(p.profile).scheme)
+	cs, _, _ := s.pj.paneScheme(p)
 	var palette []string
 	for i, c := range cs.Palette {
 		palette = append(palette, fmt.Sprintf("%d=%s", i, strings.TrimPrefix(c.Hex(), "#")))

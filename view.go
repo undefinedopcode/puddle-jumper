@@ -36,6 +36,9 @@ func (pj *jumper) view() *zp.El {
 	pj.ct = pj.chrome()
 	pj.chromes = nil // profiles' schemes may have changed
 	t, ct := pj.theme, pj.ct
+	for _, s := range pj.rex {
+		s.syncThemes() // the colours the server answers programs with
+	}
 	var bodies []*zp.El
 	for wi, w := range pj.spaces {
 		for i, tb := range w.tabs {

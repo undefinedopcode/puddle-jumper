@@ -67,6 +67,7 @@ type Stream struct {
 	closed  bool
 	size    [4]int // the last size sent
 	theme   Object // the last colours sent
+	themeAs string // them, to compare
 	cancel  context.CancelFunc
 }
 
@@ -286,12 +287,18 @@ func (s *Stream) Resize(cols, rows, width, height int) error {
 }
 
 // SetTheme tells the server the colours shown, so it can answer programs
-// asking (OSC 10, 11, 4): #rrggbb, and the palette as "N=rrggbb".
+// asking (OSC 10, 11, 4): #rrggbb, and the palette as "N=rrggbb". The
+// same colours again are not sent again.
 func (s *Stream) SetTheme(fg, bg string, palette []string) {
 	theme := Object{"foreground": fg, "background": bg, "palette": palette}
+	as := fmt.Sprint(fg, bg, palette)
 	s.mu.Lock()
-	s.theme = theme
+	same := s.theme != nil && s.themeAs == as
+	s.theme, s.themeAs = theme, as
 	s.mu.Unlock()
+	if same {
+		return
+	}
 	if c := s.control(); c != nil {
 		c.Go("com.superlogical.terminal.set_theme", s.target(theme), nil)
 	}
