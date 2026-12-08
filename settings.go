@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	zp "github.com/undefinedopcode/zeropoint"
@@ -158,7 +159,12 @@ type Profile struct {
 	Dir      *string  `json:"dir,omitempty"` // where new tabs start
 }
 
-func defaultSettings() *Settings {
+func defaultSettings() *Settings { return defaultSettingsOn(runtime.GOOS) }
+
+// defaultSettingsOn is the defaults on goos: on a Mac, the look of its
+// version (Tahoe's from macOS 26) and the sidebar full height, as the
+// Mac's own apps have them.
+func defaultSettingsOn(goos string) *Settings {
 	s := &Settings{
 		Font: "monospace", FontSize: 13, Scheme: "System",
 		LineSpacing: 1, MinContrast: 1, Opacity: 1,
@@ -170,6 +176,10 @@ func defaultSettings() *Settings {
 		ConfirmPaste: true, SidebarWidth: 220, Reopen: true, ResumePrograms: true, ConfirmClose: true, FrameColours: true,
 	}
 	s.Window.Width, s.Window.Height = 1100, 680
+	s.WindowLayout = "toolbar"
+	if goos == "darwin" {
+		s.Look, s.WindowLayout = "desktop", "sidebar"
+	}
 	return s
 }
 

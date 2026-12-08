@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -167,3 +168,24 @@ func TestLookupScheme(t *testing.T) {
 }
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
+
+// On a Mac the defaults are its version's look and the sidebar full
+// height; elsewhere PuddleJumper's own, with the toolbar across.
+func TestDefaultsOnMac(t *testing.T) {
+	m, l := defaultSettingsOn("darwin"), defaultSettingsOn("linux")
+	if m.Look != "desktop" || m.WindowLayout != "sidebar" {
+		t.Errorf("mac: look %q, layout %q", m.Look, m.WindowLayout)
+	}
+	if l.Look != "zeropoint" || l.WindowLayout != "toolbar" {
+		t.Errorf("linux: look %q, layout %q", l.Look, l.WindowLayout)
+	}
+	// A file that doesn't say keeps them.
+	var s Settings = *m
+	if err := json.Unmarshal([]byte(`{"sidebarGlass": true}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	s.fix()
+	if s.Look != "desktop" || s.WindowLayout != "sidebar" || !s.SidebarGlass {
+		t.Errorf("after a file: %+v", s)
+	}
+}
