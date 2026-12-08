@@ -213,3 +213,11 @@ func TestFrameChoices(t *testing.T) {
 		t.Fatalf("frame %q", s.Frame)
 	}
 }
+
+func TestShownFont(t *testing.T) {
+	for name, want := range map[string]bool{"Menlo": true, ".SF NS": false, ".AppleSystemUIFont": false, "": false} {
+		if got := shownFont(name); got != want {
+			t.Errorf("shownFont(%q) = %v", name, got)
+		}
+	}
+}

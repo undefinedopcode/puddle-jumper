@@ -136,7 +136,7 @@ func monospaceFonts() []string {
 	var fonts []string
 	for _, line := range strings.Split(string(out), "\n") {
 		name, _, _ := strings.Cut(line, ",") // the first of its names
-		if name = strings.TrimSpace(name); name != "" && !seen[name] {
+		if name = strings.TrimSpace(name); shownFont(name) && !seen[name] {
 			seen[name] = true
 			fonts = append(fonts, name)
 		}

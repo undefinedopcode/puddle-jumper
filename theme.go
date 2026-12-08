@@ -194,6 +194,12 @@ func (pj *jumper) uiFontOptions(current string) []zp.Option {
 	return opts
 }
 
+// shownFont says whether a family is one to offer: not macOS's own
+// hidden ones (".SF NS", ".AppleSystemUIFont"…), which are named with a
+// dot to keep them out of font menus and don't draw as themselves when
+// asked for by name.
+func shownFont(name string) bool { return name != "" && !strings.HasPrefix(name, ".") }
+
 // allFonts are the installed font families, from fontconfig.
 func allFonts() []string {
 	out, err := exec.Command("fc-list", ":", "family").Output()
@@ -204,7 +210,7 @@ func allFonts() []string {
 	var fonts []string
 	for _, line := range strings.Split(string(out), "\n") {
 		name, _, _ := strings.Cut(line, ",")
-		if name = strings.TrimSpace(name); name != "" && !seen[name] {
+		if name = strings.TrimSpace(name); shownFont(name) && !seen[name] {
 			seen[name] = true
 			fonts = append(fonts, name)
 		}
