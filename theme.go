@@ -2,7 +2,6 @@ package main
 
 import (
 	"log"
-	"os/exec"
 	"runtime"
 	"slices"
 	"strings"
@@ -200,21 +199,22 @@ func (pj *jumper) uiFontOptions(current string) []zp.Option {
 // asked for by name.
 func shownFont(name string) bool { return name != "" && !strings.HasPrefix(name, ".") }
 
-// allFonts are the installed font families, from fontconfig.
-func allFonts() []string {
-	out, err := exec.Command("fc-list", ":", "family").Output()
+// installedFonts are the installed font families, monospace and all,
+// as zeropoint finds them (by the names it knows them by, on any
+// platform: fontconfig's aren't always those, and Macs haven't it).
+func installedFonts() (mono, all []string) {
+	fs, err := zp.FontFamilies()
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	seen := map[string]bool{}
-	var fonts []string
-	for _, line := range strings.Split(string(out), "\n") {
-		name, _, _ := strings.Cut(line, ",")
-		if name = strings.TrimSpace(name); shownFont(name) && !seen[name] {
-			seen[name] = true
-			fonts = append(fonts, name)
+	for _, f := range fs {
+		if !shownFont(f.Name) {
+			continue
+		}
+		all = append(all, f.Name)
+		if f.Mono {
+			mono = append(mono, f.Name)
 		}
 	}
-	slices.SortFunc(fonts, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
-	return fonts
+	return mono, all
 }

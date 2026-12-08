@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -95,7 +94,7 @@ func (pj *jumper) openPrefs() {
 	if p.fonts == nil {
 		p.fonts = []string{} // asked for once
 		go func() {
-			fonts, all := monospaceFonts(), allFonts()
+			fonts, all := installedFonts()
 			pj.post(func() { pj.prefs.fonts, pj.prefs.uiFonts = fonts, all })
 		}()
 	}
@@ -124,25 +123,6 @@ func (pj *jumper) closePrefs() {
 
 func (s *Settings) profileIndex(id string) int {
 	return slices.IndexFunc(s.Profiles, func(p Profile) bool { return p.ID == id })
-}
-
-// monospaceFonts are the installed monospace families, from fontconfig.
-func monospaceFonts() []string {
-	out, err := exec.Command("fc-list", ":spacing=mono", "family").Output()
-	if err != nil {
-		return nil
-	}
-	seen := map[string]bool{}
-	var fonts []string
-	for _, line := range strings.Split(string(out), "\n") {
-		name, _, _ := strings.Cut(line, ",") // the first of its names
-		if name = strings.TrimSpace(name); shownFont(name) && !seen[name] {
-			seen[name] = true
-			fonts = append(fonts, name)
-		}
-	}
-	slices.SortFunc(fonts, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
-	return fonts
 }
 
 // ------------------------------------------------------------------ view --
