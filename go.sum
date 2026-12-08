@@ -94,6 +94,8 @@ github.com/undefinedopcode/zeropoint v0.0.0-20261206232931-e7d505adf13c h1:vAv2R
 github.com/undefinedopcode/zeropoint v0.0.0-20261206232931-e7d505adf13c/go.mod h1:NbXb+nImc1DSn6WR9g5UC7GPXlQHTXieBo0dtaIkdLY=
 github.com/undefinedopcode/zeropoint v0.0.0-20261207235833-807314932b82 h1:VUIjr5yenXwXWmHsozR0nhWYTl6DpFU6mNbImvHny5U=
 github.com/undefinedopcode/zeropoint v0.0.0-20261207235833-807314932b82/go.mod h1:NbXb+nImc1DSn6WR9g5UC7GPXlQHTXieBo0dtaIkdLY=
+github.com/undefinedopcode/zeropoint v0.0.0-20261208012412-e05dbd839667 h1:YSEmhIem4PyCboY0VB9jjauwVnWcQjUW31kIMrAa3l8=
+github.com/undefinedopcode/zeropoint v0.0.0-20261208012412-e05dbd839667/go.mod h1:NbXb+nImc1DSn6WR9g5UC7GPXlQHTXieBo0dtaIkdLY=
 github.com/x448/float16 v0.8.4 h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=
 github.com/x448/float16 v0.8.4/go.mod h1:14CWIYCyZA/cWjXOioeEpHeN/83MdbZDRQHoFcYsOfg=
 github.com/xyproto/randomstring v1.0.5 h1:YtlWPoRdgMu3NZtP45drfy1GKoojuR7hmRcnhZqKjWU=
