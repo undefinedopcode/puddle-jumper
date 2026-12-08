@@ -89,6 +89,12 @@ func (pj *jumper) view() *zp.El {
 	if pj.settings.Effects == "off" {
 		cross = -1
 	}
+	// Glass: the sidebar tinted by its colour, the desktop blurred
+	// through it.
+	sideBg, sideGlass := ct.Window, zp.GlassNone
+	if pj.settings.SidebarGlass {
+		sideBg, sideGlass = ct.Window.WithAlpha(glassTint), zp.GlassSidebar
+	}
 	main := zp.Shell(ft, pj.nav(true), zp.ShellOpts{
 		Layout: layout, State: pj.sidebarState(), TabsWhenClosed: true,
 		Title: pj.barTitle(), Toolbar: pj.toolbar(ft),
@@ -98,7 +104,7 @@ func (pj *jumper) view() *zp.El {
 		Sidebar:      zp.SidebarOpts{Header: pj.spaceHeader(), Footer: newTab, Gap: pj.cardGap(), Padding: sidebarPad},
 		TabsLeading:  pj.spaceHeader().Shrink(0),
 		TabsTrailing: pj.stripEnd(),
-		SidebarTheme: ct, SidebarBg: ct.Window, NoDivider: true,
+		SidebarTheme: ct, SidebarBg: sideBg, SidebarGlass: sideGlass, NoDivider: true,
 		Crossfade: cross,
 		// Toasts over the panes, below the bars; the palette over it all.
 		Toaster: pj.toaster(), Palette: pj.paletteView(),
@@ -113,6 +119,9 @@ func (pj *jumper) view() *zp.El {
 	}
 	return root
 }
+
+// glassTint is the glass sidebar's colour's alpha.
+const glassTint = 0.55
 
 // chrome is the theme the sidebar and panes are drawn in: the app-wide
 // terminal scheme's background and foreground, mixed as PuddleJumper's

@@ -200,6 +200,11 @@ func (pj *jumper) prefsSettings() []zp.Setting {
 	s, d := pj.file, defaultSettings()
 	f := func(v float32) float64 { return float64(v) }
 	quiet := func(s *Settings) string { return fmt.Sprint(s.WatchQuiet, s.QuietAfter) }
+	glassOK := pj.win != nil && pj.win.GlassSupported()
+	glassSays := "The desktop shows through the sidebar, blurred."
+	if !glassOK {
+		glassSays = "The desktop shows through the sidebar, blurred, where the desktop can: this one doesn't blur behind windows now."
+	}
 	return []zp.Setting{
 		// Appearance
 		{ID: "set.winlayout", Page: "appearance", Section: "Window", Label: "Layout",
@@ -242,6 +247,8 @@ func (pj *jumper) prefsSettings() []zp.Setting {
 			Description: "And greyer. Each costs a little drawing every frame it changes.", Value: s.DesatInactive, Default: d.DesatInactive},
 		{ID: "set.crossfadetabs", Page: "appearance", Section: "Effects", Label: "Crossfade tabs",
 			Description: "Switching tabs fades from one to the other.", Value: s.CrossfadeTabs, Default: d.CrossfadeTabs},
+		{ID: "set.sidebarglass", Page: "appearance", Section: "Effects", Label: "Glass sidebar", Keywords: []string{"blur", "frosted", "transparency"},
+			Description: glassSays, Value: s.SidebarGlass, Default: d.SidebarGlass, Disabled: !glassOK},
 		{ID: "set.followreduced", Page: "appearance", Section: "Effects", Label: "Follow the desktop's \"no animations\"",
 			Description: "Motion is turned off, and effects are subtle at most.", Keywords: []string{"reduced motion"},
 			Value: s.FollowReducedMotion, Default: d.FollowReducedMotion},
@@ -746,6 +753,8 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			pj.change(func(s *Settings) { s.DesatInactive = e.On })
 		case "set.crossfadetabs":
 			pj.change(func(s *Settings) { s.CrossfadeTabs = e.On })
+		case "set.sidebarglass":
+			pj.change(func(s *Settings) { s.SidebarGlass = e.On })
 		case "set.quietfocus":
 			pj.change(func(s *Settings) { s.QuietFocus = e.On })
 		case "set.notify":

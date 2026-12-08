@@ -69,6 +69,7 @@ type Settings struct {
 	DimInactive   bool     `json:"dimInactivePanes"`        // the panes without the keyboard, a little darker
 	DesatInactive bool     `json:"desaturateInactivePanes"` // and greyer (a layer each: off by default)
 	CrossfadeTabs bool     `json:"crossfadeTabs"`
+	SidebarGlass  bool     `json:"sidebarGlass"`       // the desktop shows through the sidebar, blurred
 	SeenTips      []string `json:"seenTips,omitempty"` // the tips put away (helpkeys.go)
 	// Shortcuts set (keybind.go): by command, or "rex:" and a Rex action.
 	Keys map[string]KeyBinding `json:"keys,omitempty"`
