@@ -54,6 +54,7 @@ type jumper struct {
 	nativeFrame  bool                  // the system's window buttons asked for (Settings.Frame)
 	desk         desktop.Appearance    // the desktop's appearance (theme.go)
 	deskOK       bool                  // desk was read
+	tint         tintState             // the System scheme's wallpaper tint (tint.go)
 	notesWatched bool                  // listening for clicks on notifications
 	menuRuns     map[string]func()     // what the global menu's items run (menubar.go)
 	tmux         []*tmuxSession        // attached (tmuxsession.go)

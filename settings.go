@@ -80,8 +80,12 @@ type Settings struct {
 	ResumePrograms bool `json:"resumePrograms"`
 	ConfirmClose   bool `json:"confirmCloseWithRunningProcesses"`
 	FrameColours   bool `json:"frameFollowsScheme"` // the window frame in the terminal scheme's colours
-	ConfirmPaste   bool `json:"confirmMultilinePaste"`
-	TrimPaste      bool `json:"trimPaste"`
+	// WallpaperTint colours the System scheme's background: "auto" (on a
+	// Mac, a wash of the wallpaper's colour: tint.go), "off", or a
+	// colour of your own ("#rrggbb").
+	WallpaperTint string `json:"wallpaperTint"`
+	ConfirmPaste  bool   `json:"confirmMultilinePaste"`
+	TrimPaste     bool   `json:"trimPaste"`
 
 	SidebarWidth float32 `json:"sidebarWidth"`
 	TabLayout    string  `json:"tabLayout"`      // thumbnails (the sidebar) or standard (a strip)
@@ -173,7 +177,7 @@ func defaultSettingsOn(goos string) *Settings {
 		NotifyStatus: true, TintBlocked: true, FloatBlocked: true, Toasts: "top-right", ToastSeconds: 6,
 		Effects: "full", FollowReducedMotion: true, DimInactive: true, CrossfadeTabs: true, Colours: "desktop", Look: "zeropoint", Frame: "own",
 		Italic: true, MarginFollows: true, QuietFocus: true,
-		ConfirmPaste: true, SidebarWidth: 220, Reopen: true, ResumePrograms: true, ConfirmClose: true, FrameColours: true,
+		ConfirmPaste: true, SidebarWidth: 220, Reopen: true, WallpaperTint: "auto", ResumePrograms: true, ConfirmClose: true, FrameColours: true,
 	}
 	s.Window.Width, s.Window.Height = 1100, 680
 	s.WindowLayout = "toolbar"
@@ -224,6 +228,9 @@ func (s *Settings) fix() {
 	}
 	s.MinContrast = max(1, min(s.MinContrast, 21))
 	s.Opacity = max(0, min(s.Opacity, 1))
+	if _, ok := zp.ParseHex(s.WallpaperTint); s.WallpaperTint != "off" && !(ok && strings.HasPrefix(s.WallpaperTint, "#")) {
+		s.WallpaperTint = "auto"
+	}
 	s.Padding = max(0, min(s.Padding, 64))
 	s.PaneGap = max(2, min(s.PaneGap, 64))
 	if s.Scrollback <= 0 {

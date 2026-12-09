@@ -153,6 +153,7 @@ func (pj *jumper) applyTheme() {
 	if pj.win != nil {
 		pj.win.SetTheme(pj.theme)
 	}
+	pj.retint() // light or dark may have changed
 }
 
 // watchDesktop follows the desktop's appearance as it changes: its

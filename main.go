@@ -109,6 +109,7 @@ func main() {
 	}
 	pj.applyEffects()
 	pj.watchDesktop()
+	pj.watchWallpaper()
 	// Reopen the last session, unless the command line says what to open.
 	tabsSet := false
 	flag.Visit(func(f *flag.Flag) { tabsSet = tabsSet || f.Name == "tabs" })

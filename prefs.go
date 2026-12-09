@@ -32,6 +32,7 @@ type prefsState struct {
 	dirty      bool                      // file has changes not written yet
 	filter     string                    // the scheme gallery's
 	gallery    map[string]zp.ColorScheme // its schemes, loaded once a dialog
+	tintOpen   bool                      // the tint's colour picker is open
 	// The arguments field as typed (it isn't re-quoted under the caret).
 	args, argsFor string
 }
@@ -185,7 +186,7 @@ func (pj *jumper) prefsSettings() []zp.Setting {
 	if !glassOK {
 		glassSays = "The desktop shows through the sidebar, blurred, where the desktop can: this one doesn't blur behind windows now."
 	}
-	return []zp.Setting{
+	list := []zp.Setting{
 		// Appearance
 		{ID: "set.winlayout", Page: "appearance", Section: "Window", Label: "Layout",
 			Description: "Where the toolbar and the sidebar go. With the sidebar hidden, the tabs run along the top either way.",
@@ -241,6 +242,9 @@ func (pj *jumper) prefsSettings() []zp.Setting {
 			Value: f(s.Opacity) * 100, Default: f(d.Opacity) * 100, Slider: true, Min: 30, Max: 100, Step: 5, Format: "%.0f%%"},
 		{ID: "set.frame", Page: "colours", Section: "Window", Label: "Window frame in the scheme's colours",
 			Description: "The title bar and border too, not only the sidebar and panes.", Value: s.FrameColours, Default: d.FrameColours},
+		{ID: "set.bgtint", Page: "colours", Section: "System scheme", Label: "Background tint", Keywords: []string{"wallpaper", "tint", "desktop picture", "background colour"},
+			Description: "The System scheme's background: on a Mac, a wash of the wallpaper's colour, as the Mac tints windows by it; or none; or a colour of your own.",
+			Value:       tintChoice(s.WallpaperTint), Default: tintChoice(d.WallpaperTint), Options: tintChoices},
 
 		// Terminal
 		{ID: "set.shape", Page: "terminal", Section: "Cursor", Label: "Shape", Description: "Programs may ask for another.",
@@ -294,6 +298,11 @@ func (pj *jumper) prefsSettings() []zp.Setting {
 		{ID: "set.confirmclose", Page: "window", Section: "Quitting", Label: "Ask while programs run",
 			Description: "Before quitting, or closing a workspace, with programs running in its terminals.", Value: s.ConfirmClose, Default: d.ConfirmClose},
 	}
+	if strings.HasPrefix(s.WallpaperTint, "#") { // a colour of your own: its well, after the choice
+		at := slices.IndexFunc(list, func(x zp.Setting) bool { return x.ID == "set.bgtint" })
+		list = slices.Insert(list, at+1, pj.tintColourSetting())
+	}
+	return list
 }
 
 // field is a labelled row of a settings page.
@@ -477,6 +486,11 @@ func (pj *jumper) importSchemes(paths []string) {
 // galleryScheme is a scheme for its gallery card, loaded once a dialog.
 func (pj *jumper) galleryScheme(name string) zp.ColorScheme {
 	p := &pj.prefs
+	if systemScheme(name) { // (as tinted now: not kept)
+		cs := pj.scheme(name)
+		cs.Name = name
+		return cs
+	}
 	if cs, ok := p.gallery[name]; ok {
 		return cs
 	}
@@ -566,6 +580,9 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 	if p.open && pj.serversEvent(ev) {
 		return true
 	}
+	if p.open && pj.tintEvent(ev) {
+		return true
+	}
 	if p.open {
 		page := p.st.Page
 		if r, ok := p.st.Event(ev, pj.prefsSettings()); ok {
@@ -602,6 +619,10 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 		}
 		pj.importSchemes(e.Files)
 	case zp.Click:
+		if e.ID == "set.bgtintcolour" {
+			p.tintOpen = !p.tintOpen
+			return true
+		}
 		if name, ok := strings.CutPrefix(e.ID, "set.scheme."); ok {
 			pj.change(func(s *Settings) { s.Scheme = name })
 			return true
@@ -660,6 +681,8 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			pj.change(func(s *Settings) { s.UIFont = e.Value })
 		case "set.scheme":
 			pj.change(func(s *Settings) { s.Scheme = e.Value })
+		case "set.bgtint":
+			pj.chooseTint(e.Value)
 		case "set.blink":
 			pj.change(func(s *Settings) { s.CursorBlink = e.Value })
 		case "set.shape":
