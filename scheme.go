@@ -42,10 +42,14 @@ var schemeCache = struct {
 	m map[string]*zp.ColorScheme // nil: not found
 }{m: map[string]*zp.ColorScheme{}}
 
+// systemScheme reports whether a scheme's name is the System one's (the
+// desktop's colours): "System", or none.
+func systemScheme(name string) bool { return name == "" || name == "System" }
+
 // lookupScheme finds a scheme by name: "System" (from theme), a built-in
 // one, or a file in schemeDirs.
 func lookupScheme(name string, theme *zp.Theme) (zp.ColorScheme, bool) {
-	if name == "" || name == "System" {
+	if systemScheme(name) {
 		if theme == nil {
 			theme = &zp.DarkTheme
 		}
