@@ -120,3 +120,16 @@ func TestThemeTinted(t *testing.T) {
 		t.Error("tinted with the tint off")
 	}
 }
+
+// A tint of your own is there from the start, before the desktop's
+// appearance is read again.
+func TestThemeTintedAtStart(t *testing.T) {
+	pj := testJumper(t)
+	th := zp.DarkTheme
+	pj.theme, pj.untinted = &th, &th
+	pj.settings.Scheme, pj.settings.WallpaperTint = "System", "#203040"
+	pj.setTheme()
+	if *pj.theme != schemes.TintTheme(th, zp.Hex("#203040")) {
+		t.Errorf("window %v", pj.theme.Window.Hex())
+	}
+}

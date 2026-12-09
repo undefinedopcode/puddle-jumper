@@ -83,6 +83,7 @@ func main() {
 	pj = &jumper{
 		app:         app,
 		theme:       &theme,
+		untinted:    &theme,
 		settings:    settings,
 		file:        file,
 		override:    override,
@@ -110,6 +111,7 @@ func main() {
 	pj.applyEffects()
 	pj.watchDesktop()
 	pj.watchWallpaper()
+	pj.setTheme() // in a tint of your own (the wallpaper's comes when it's read)
 	// Reopen the last session, unless the command line says what to open.
 	tabsSet := false
 	flag.Visit(func(f *flag.Flag) { tabsSet = tabsSet || f.Name == "tabs" })
