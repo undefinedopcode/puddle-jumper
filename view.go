@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -92,8 +93,13 @@ func (pj *jumper) view() *zp.El {
 	// Glass: the sidebar tinted by its colour, the desktop blurred
 	// through it.
 	sideBg, sideGlass := ct.Window, zp.GlassNone
-	if pj.settings.SidebarGlass {
+	switch {
+	case pj.settings.SidebarGlass:
 		sideBg, sideGlass = ct.Window.WithAlpha(glassTint), zp.GlassSidebar
+	case systemScheme(pj.settings.Scheme) && ft.Look == zp.LookTahoe && runtime.GOOS == "darwin":
+		// The system's colours: the Shell's own sidebar, tinted by
+		// the wallpaper as the frame is.
+		sideBg = zp.Transparent
 	}
 	main := zp.Shell(ft, pj.nav(true), zp.ShellOpts{
 		Layout: layout, State: pj.sidebarState(), TabsWhenClosed: true,
