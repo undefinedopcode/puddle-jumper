@@ -297,8 +297,16 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 	}
 	if focused && len(tb.root.leaves()) > 1 {
 		border = t.Accent.WithAlpha(0.7)
-		if pj.settings.QuietFocus { // a brighter version of the others' frame
+		bg, _ := pj.tintBg()
+		tinted := pj.tintedPane(p)
+		switch {
+		case pj.settings.QuietFocus: // a brighter version of the others' frame
 			border = t.Border.Mix(t.Text, 0.45)
+			if tinted { // in the tint's hue, not toward the text's grey
+				border = schemes.InTint(border, bg)
+			}
+		case tinted: // solid, the accent in the tint's frame
+			border = t.Border.Mix(t.Accent, tintFocus)
 		}
 	}
 	var wait zp.Color // its program waits on you: a border in its colour

@@ -48,6 +48,16 @@ func (pj *jumper) tintBg() (zp.Color, bool) {
 	return pj.tint.cur.Background, true
 }
 
+// tintFocus is how much of the accent a focused pane's frame has in the
+// tint: solid, so the tint's under it rather than showing through.
+const tintFocus = 0.6
+
+// tintedPane says whether a pane's in the System scheme's tint.
+func (pj *jumper) tintedPane(p *pane) bool {
+	_, ok := pj.tintBg()
+	return ok && systemScheme(pj.schemeName(p))
+}
+
 // watchWallpaper reads the wallpaper as it changes, on a Mac.
 func (pj *jumper) watchWallpaper() {
 	if runtime.GOOS != "darwin" || pj.tint.watching {

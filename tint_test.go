@@ -133,3 +133,28 @@ func TestThemeTintedAtStart(t *testing.T) {
 		t.Errorf("window %v", pj.theme.Window.Hex())
 	}
 }
+
+// A focused pane's frame in the tint is solid: the accent in the tint's
+// frame colour, not the accent with the tint showing through.
+func TestTintedFocusFrame(t *testing.T) {
+	pj := testJumper(t)
+	th := zp.DarkTheme
+	pj.theme, pj.untinted = &th, &th
+	pj.newSpace("A", "", "")
+	if err := pj.newTab(""); err != nil {
+		t.Fatal(err)
+	}
+	p := pj.current().focus
+	pj.settings.Scheme, pj.settings.WallpaperTint = "System", "off"
+	if pj.tintedPane(p) {
+		t.Error("tinted with the tint off")
+	}
+	pj.settings.WallpaperTint = "#203040"
+	if !pj.tintedPane(p) {
+		t.Error("not tinted")
+	}
+	p.schemeOver = "Dracula"
+	if pj.tintedPane(p) {
+		t.Error("another scheme's pane tinted")
+	}
+}
