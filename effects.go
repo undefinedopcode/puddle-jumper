@@ -155,8 +155,8 @@ func (pj *jumper) glowPad() float32 {
 
 // focusGlow is about 570 ms of the accent round the pane, within
 // glowRoom: up quickly, a moment at its height, and a slow fade.
-func focusGlow(t *zp.Theme) zp.Glow {
-	return zp.Glow{Color: t.Accent.WithAlpha(0.85), Spread: 2, Blur: 12,
+func focusGlow(c zp.Color) zp.Glow {
+	return zp.Glow{Color: c.WithAlpha(0.85), Spread: 2, Blur: 12,
 		Rise: 50 * time.Millisecond, Hold: 120 * time.Millisecond, Decay: 400 * time.Millisecond}
 }
 

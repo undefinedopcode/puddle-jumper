@@ -153,8 +153,16 @@ func TestTintedFocusFrame(t *testing.T) {
 	if !pj.tintedPane(p) {
 		t.Error("not tinted")
 	}
+	// The frame, and the glow as focus comes, in the tint: not the accent.
+	pj.settings.QuietFocus = false
+	if c, tinted := pj.focusColour(&th, p); !tinted || c == th.Accent.WithAlpha(0.7) {
+		t.Errorf("tinted focus %v (tinted %v)", c, tinted)
+	}
 	p.schemeOver = "Dracula"
 	if pj.tintedPane(p) {
 		t.Error("another scheme's pane tinted")
+	}
+	if c, tinted := pj.focusColour(&th, p); tinted || c != th.Accent.WithAlpha(0.7) {
+		t.Errorf("untinted focus %v, want the accent", c)
 	}
 }

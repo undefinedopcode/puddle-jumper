@@ -296,18 +296,7 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 		border = t.Surface
 	}
 	if focused && len(tb.root.leaves()) > 1 {
-		border = t.Accent.WithAlpha(0.7)
-		bg, _ := pj.tintBg()
-		tinted := pj.tintedPane(p)
-		switch {
-		case pj.settings.QuietFocus: // a brighter version of the others' frame
-			border = t.Border.Mix(t.Text, 0.45)
-			if tinted { // in the tint's hue, not toward the text's grey
-				border = schemes.InTint(border, bg)
-			}
-		case tinted: // solid, the accent in the tint's frame
-			border = t.Border.Mix(t.Accent, tintFocus)
-		}
+		border, _ = pj.focusColour(t, p)
 	}
 	var wait zp.Color // its program waits on you: a border in its colour
 	if r := tabStatus(tb); r != nil && r.state == zp.TermStatusBlocked && statusPane(tb, r) == p {
@@ -350,6 +339,26 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 	return pj.paneFrame(tb, p, t, focused, border, strip, zp.Stack(layers...).Grow(1), wait)
 }
 
+// focusColour is a focused pane's frame: the accent, see-through; with
+// quiet focus a brighter version of the others'; in the System scheme's
+// tint, solid and in its hue (tinted).
+func (pj *jumper) focusColour(t *zp.Theme, p *pane) (c zp.Color, tinted bool) {
+	bg, _ := pj.tintBg()
+	tinted = pj.tintedPane(p)
+	switch {
+	case pj.settings.QuietFocus: // a brighter version of the others' frame
+		c = t.Border.Mix(t.Text, 0.45)
+		if tinted { // in the tint's hue, not toward the text's grey
+			c = schemes.InTint(c, bg)
+		}
+	case tinted: // solid, the accent in the tint's frame
+		c = t.Border.Mix(t.Accent, tintFocus)
+	default:
+		c = t.Accent.WithAlpha(0.7)
+	}
+	return c, tinted
+}
+
 // paneFrame is a leaf pane's frame: its header strip over its body.
 func (pj *jumper) paneFrame(tb *tab, p *pane, t *zp.Theme, focused bool, border zp.Color, strip, over *zp.El, wait zp.Color) *zp.El {
 	pane := zp.Col(
@@ -366,7 +375,11 @@ func (pj *jumper) paneFrame(tb *tab, p *pane, t *zp.Theme, focused bool, border 
 	if wait.A > 0 {
 		pulse = countTrigger(p.blockN)
 	}
-	return pane.Key(p.id+".frame").Effect(glowTrigger(p), focusGlow(t)).Effect(countTrigger(p.bellN), bellGlow()).
+	glow := t.Accent // the glow as focus comes: the accent; in the tint, the frame's colour
+	if c, tinted := pj.focusColour(t, p); tinted {
+		glow = c
+	}
+	return pane.Key(p.id+".frame").Effect(glowTrigger(p), focusGlow(glow)).Effect(countTrigger(p.bellN), bellGlow()).
 		Effect(pulse, waitPulse(waitColour))
 }
 
