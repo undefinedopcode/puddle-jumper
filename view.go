@@ -96,7 +96,7 @@ func (pj *jumper) view() *zp.El {
 	switch {
 	case pj.settings.SidebarGlass:
 		sideBg, sideGlass = ct.Window.WithAlpha(glassTint), zp.GlassSidebar
-	case systemScheme(pj.settings.Scheme) && ft.Look == zp.LookTahoe && runtime.GOOS == "darwin":
+	case pj.tinted(pj.settings.Scheme):
 		// The system's colours: the Shell's own sidebar, tinted by
 		// the wallpaper as the frame is.
 		sideBg = zp.Transparent
@@ -148,10 +148,7 @@ func (pj *jumper) paneChrome(p *pane) *zp.Theme {
 	if p == nil {
 		return pj.ct
 	}
-	name := pj.settings.resolve(p.profile).scheme
-	if p.schemeOver != "" {
-		name = p.schemeOver
-	}
+	name := pj.schemeName(p)
 	if name == pj.settings.Scheme {
 		return pj.ct
 	}
@@ -164,6 +161,23 @@ func (pj *jumper) paneChrome(p *pane) *zp.Theme {
 	t := chromeOf(pj.theme, pj.scheme(name))
 	pj.chromes[name] = t
 	return t
+}
+
+// schemeName is the name of the scheme a pane's in: its own, or its
+// profile's.
+func (pj *jumper) schemeName(p *pane) string {
+	if p.schemeOver != "" {
+		return p.schemeOver
+	}
+	return pj.settings.resolve(p.profile).scheme
+}
+
+// tinted reports whether a scheme follows the wallpaper's tint: the
+// System scheme, in Tahoe on a Mac. Its panes are then clear over the
+// window's material (macOS gives apps the material, not its colour), so
+// the terminals' background is the window's, tinted as it is, live.
+func (pj *jumper) tinted(scheme string) bool {
+	return systemScheme(scheme) && runtime.GOOS == "darwin" && pj.theme.Look == zp.LookTahoe
 }
 
 // chromeOf is base with a scheme's colours (see chrome).
@@ -344,6 +358,9 @@ func (pj *jumper) paneFrame(tb *tab, p *pane, t *zp.Theme, focused bool, border 
 		over,
 	).Class("pane").Grow(1).Padding(0, 4, 4, 4).
 		Bg(t.Surface).Radius(10).Border(1, border).Transition(t.Transition)
+	if pj.tinted(pj.schemeName(p)) && !(p.edge != nil && pj.settings.MarginFollows) {
+		pane.Bg(zp.Transparent) // over the window's tinted material, as the terminal is
+	}
 	if focused {
 		pane.Class("active") // its buttons stay shown
 	} else if len(tb.root.leaves()) > 1 {
@@ -384,9 +401,13 @@ func (pj *jumper) terminal(p *pane) *zp.El {
 	if p.schemeOver != "" {
 		r.scheme = p.schemeOver
 	}
+	opacity := s.Opacity
+	if pj.tinted(r.scheme) {
+		opacity = 0 // the window's tinted material shows
+	}
 	return zp.Terminal(pj.theme, p.id, p.term).
 		Scheme(pj.scheme(r.scheme)).Font(pj.termFont(r.font)).Size(pointsToPx(r.size)).
-		LineSpacing(s.LineSpacing).MinContrast(s.MinContrast).BgOpacity(s.Opacity).
+		LineSpacing(s.LineSpacing).MinContrast(s.MinContrast).BgOpacity(opacity).
 		BoldBright(s.BoldBright).CursorBlink(blinks[s.CursorBlink]).
 		PasteConfirm(s.ConfirmPaste).PasteTrim(s.TrimPaste).ReportTyping(p.wantsTyping()).
 		Italic(s.Italic).MarginFollows(s.MarginFollows).CursorShape(cursorShapes[s.CursorShape]).Scrollbar(scrollbars[s.ScrollbarAt]).ReportSilence(pj.quiet()).
