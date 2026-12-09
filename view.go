@@ -105,6 +105,9 @@ func (pj *jumper) view() *zp.El {
 		TabsLeading:  pj.spaceHeader().Shrink(0),
 		TabsTrailing: pj.stripEnd(),
 		SidebarTheme: ct, SidebarBg: sideBg, SidebarGlass: sideGlass, NoDivider: true,
+		// The frame in the scheme's colours: not the system's, tinted
+		// by the wallpaper (Tahoe, on a Mac).
+		NoTint:    pj.settings.FrameColours,
 		Crossfade: cross,
 		// Toasts over the panes, below the bars; the palette over it all.
 		Toaster: pj.toaster(), Palette: pj.paletteView(),
