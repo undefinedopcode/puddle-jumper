@@ -129,8 +129,17 @@ func baseTheme(s *Settings, desk desktop.Appearance, ok bool) zp.Theme {
 		t.Font = s.UIFont
 	}
 	t = t.WithLook(look)
-	t.Tabs = zp.TabsButtons // the terminals' tabs as buttons, in every look
+	t.Tabs = tabStyleOn(runtime.GOOS)
 	return t
+}
+
+// tabStyleOn is how the strip's tabs are drawn on an OS, in every look:
+// on a Mac as Safari's (capsules on a track), elsewhere as buttons.
+func tabStyleOn(goos string) zp.TabStyle {
+	if goos == "darwin" {
+		return zp.TabsCapsules
+	}
+	return zp.TabsButtons
 }
 
 // applyTheme makes the window's theme what the settings and desktop say,

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	zp "github.com/undefinedopcode/zeropoint"
 	"os"
 	"path/filepath"
 	"slices"
@@ -187,5 +188,11 @@ func TestDefaultsOnMac(t *testing.T) {
 	s.fix()
 	if s.Look != "desktop" || s.WindowLayout != "sidebar" || !s.SidebarGlass {
 		t.Errorf("after a file: %+v", s)
+	}
+}
+
+func TestTabStyleOn(t *testing.T) {
+	if tabStyleOn("darwin") != zp.TabsCapsules || tabStyleOn("linux") != zp.TabsButtons {
+		t.Fatal("tab styles")
 	}
 }
