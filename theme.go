@@ -8,6 +8,7 @@ import (
 
 	zp "github.com/undefinedopcode/zeropoint"
 	"github.com/undefinedopcode/zeropoint/desktop"
+	"github.com/undefinedopcode/zeropoint/schemes"
 )
 
 // The window's theme: the desktop's colours and fonts (zeropoint's
@@ -146,6 +147,22 @@ func tabStyleOn(goos string) zp.TabStyle {
 // live.
 func (pj *jumper) applyTheme() {
 	t := baseTheme(pj.settings, pj.desk, pj.deskOK)
+	pj.untinted = &t
+	pj.retint() // light or dark may have changed
+	pj.setTheme()
+}
+
+// setTheme gives the window its theme: the settings' and desktop's, in
+// the System scheme's tint while that's the app's scheme (tint.go), so
+// settings, the palette, menus and dialogs are in it with the panes.
+func (pj *jumper) setTheme() {
+	if pj.untinted == nil {
+		return
+	}
+	t := *pj.untinted
+	if bg, ok := pj.tintBg(); ok && systemScheme(pj.settings.Scheme) {
+		t = schemes.TintTheme(t, bg)
+	}
 	if pj.theme != nil && *pj.theme == t {
 		return
 	}
@@ -153,7 +170,6 @@ func (pj *jumper) applyTheme() {
 	if pj.win != nil {
 		pj.win.SetTheme(pj.theme)
 	}
-	pj.retint() // light or dark may have changed
 }
 
 // watchDesktop follows the desktop's appearance as it changes: its

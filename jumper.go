@@ -26,6 +26,7 @@ type jumper struct {
 	app      *zp.App
 	win      *zp.Window
 	theme    *zp.Theme
+	untinted *zp.Theme       // theme before the System scheme's tint (tint.go)
 	settings *Settings       // in use: file, with override applied
 	file     *Settings       // as stored
 	override func(*Settings) // the command line's, for this run

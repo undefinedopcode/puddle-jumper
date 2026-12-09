@@ -91,3 +91,32 @@ func TestTintFades(t *testing.T) {
 		t.Error("not at the new tint when done")
 	}
 }
+
+// While the System scheme's the app's and tinted, the window's theme is
+// in the tint (settings, the palette, menus); otherwise it's as it was.
+func TestThemeTinted(t *testing.T) {
+	pj := testJumper(t)
+	pj.settings.Scheme = "System"
+	pj.settings.Effects = "off" // (no fade)
+	pj.applyTheme()
+	plain := *pj.untinted
+	if *pj.theme != plain {
+		t.Fatal("tinted before the wallpaper's read")
+	}
+	pj.tint.wall = blueWallpaper()
+	pj.retint()
+	bg, _ := pj.tintBg()
+	if want := schemes.TintTheme(plain, bg); *pj.theme != want || pj.theme.Window == plain.Window {
+		t.Errorf("window %v, want %v (untinted %v)", pj.theme.Window.Hex(), want.Window.Hex(), plain.Window.Hex())
+	}
+	pj.settings.Scheme = "Dracula"
+	pj.setTheme()
+	if *pj.theme != plain {
+		t.Error("tinted with another scheme")
+	}
+	pj.settings.Scheme, pj.settings.WallpaperTint = "System", "off"
+	pj.setTheme()
+	if *pj.theme != plain {
+		t.Error("tinted with the tint off")
+	}
+}

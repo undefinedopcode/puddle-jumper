@@ -17,7 +17,8 @@ import (
 // macOS tints windows by the wallpaper behind them, and the panes'
 // frames and the sidebar follow it as they follow any scheme. macOS
 // doesn't give apps its own tint, so the wallpaper's read and its colour
-// worked out (desktop.Wallpaper); Settings › Colours can turn it off or
+// worked out (desktop.Wallpaper). The window's theme is tinted with it
+// (schemes.TintTheme: settings, the palette, menus, dialogs). Settings › Colours can turn it off or
 // give a colour instead (Settings.WallpaperTint).
 
 // tintFade is how long a new tint takes to fade in.
@@ -68,15 +69,20 @@ func (pj *jumper) watchWallpaper() {
 // changed), fading to it.
 func (pj *jumper) retint() {
 	t := &pj.tint
-	if t.wall == nil || pj.theme == nil {
+	base := pj.untinted
+	if base == nil {
+		base = pj.theme
+	}
+	if t.wall == nil || base == nil {
 		return
 	}
-	to := schemes.WallpaperTint(t.wall, !pj.theme.IsLight(), schemes.TintDominant)
+	to := schemes.WallpaperTint(t.wall, !base.IsLight(), schemes.TintDominant)
 	if t.on && to == t.to {
 		return
 	}
 	if !t.on || pj.settings.Effects == "off" || (pj.settings.FollowReducedMotion && pj.deskReduced) {
 		t.on, t.cur, t.from, t.to, t.start = true, to, to, to, time.Time{}
+		pj.setTheme()
 		return
 	}
 	t.from, t.to, t.start = t.cur, to, time.Now()
@@ -102,10 +108,12 @@ func (pj *jumper) stepTint() bool {
 	f := float32(time.Since(t.start)) / float32(tintFade)
 	if t.start.IsZero() || f >= 1 {
 		t.cur, t.start, t.ticking = t.to, time.Time{}, false
+		pj.setTheme()
 		return true
 	}
 	f = f * f * (3 - 2*f) // eased
 	t.cur = t.from.Mix(t.to, f)
+	pj.setTheme()
 	return false
 }
 
