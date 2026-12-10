@@ -67,7 +67,7 @@ func (pj *jumper) toolbar(t *zp.Theme) *zp.El {
 		}
 	}
 	return zp.Row(
-		zp.SplitButton(t, "new", zp.Icon(iconNew, 16), pj.profileMenu, zp.Menu(pj.theme, profiles...)).
+		zp.SplitButton(t, "new", zp.Icon(iconNew, 16).Label("New tab"), pj.profileMenu, zp.Menu(pj.theme, profiles...)).
 			Tooltip("New tab ("+keysOf(cmdNewTab)+"); ▾ for a profile"),
 		disable(button("close-tab", iconCloseTab, "Close tab", cmdCloseTab), none),
 		sep(),

@@ -543,12 +543,14 @@ func (pj *jumper) keysPage() *zp.El {
 		}
 		label := zp.Row(zp.Text(r.title).Ellipsis().Shrink(1).MinW(zp.Px(0)), zp.Text(r.category).Fg(t.TextDim).Shrink(0)).
 			Gap(8).Align(zp.Center).Grow(1).MinW(zp.Px(0))
-		change := zp.Button(t, "set.keys.change."+r.entry, "Change").Tooltip("Press the new keys (Esc: leave it, Backspace: none)")
+		// To a screen reader, which command's buttons these are.
+		change := zp.Button(t, "set.keys.change."+r.entry, "Change").Tooltip("Press the new keys (Esc: leave it, Backspace: none)").
+			Label("Change " + r.title + "'s shortcut")
 		if pj.recording("set.keys") == r.entry {
-			change = zp.Button(t, "set.keys.change."+r.entry, "Cancel")
+			change = zp.Button(t, "set.keys.change."+r.entry, "Cancel").Label("Cancel changing " + r.title + "'s shortcut")
 		}
 		row := zp.Row(label, keys, change,
-			disable(zp.Button(t, "set.keys.reset."+r.id, "Reset").Tooltip("Its own shortcut again"), !set),
+			disable(zp.Button(t, "set.keys.reset."+r.id, "Reset").Tooltip("Its own shortcut again").Label("Reset "+r.title+"'s shortcut"), !set),
 		).Gap(8).Align(zp.Center).Padding(3, 0)
 		if pj.recording("set.keys") == r.entry && pj.rec.note != "" {
 			row = zp.Col(row, zp.Text(pj.rec.note).Size(t.FontSize-1).Fg(t.TextDim).Padding(0, 0, 4, 0))
