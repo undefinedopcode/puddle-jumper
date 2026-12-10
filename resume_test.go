@@ -93,9 +93,18 @@ sleep 30
 		sc.Effects = sc.Effects[:0]
 		time.Sleep(10 * time.Millisecond)
 	}
-	saved := pj.saveNode(p).Resume
+	// Checked against the process as it runs: on a busy machine the
+	// first look may come too soon, so look again (as each save does).
+	var saved *sessionResume
+	for time.Now().Before(deadline.Add(5 * time.Second)) {
+		if saved = pj.saveNode(p).Resume; saved != nil {
+			break
+		}
+		p.resumeAt = time.Time{}
+		time.Sleep(20 * time.Millisecond)
+	}
 	if saved == nil || strings.Join(saved.Argv, " ") != "mytool s_123" || saved.Cwd != work {
-		t.Fatalf("saved %+v (records %d)", saved, len(p.resumes))
+		t.Fatalf("saved %+v (records %d, last verdict %q)", saved, len(p.resumes), p.resumeWhy)
 	}
 	// Turned off, nothing's saved.
 	pj.settings.ResumePrograms = false

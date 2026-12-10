@@ -46,6 +46,7 @@ type pane struct {
 	resumes     map[int]*resumeRecord
 	resumeSaved *sessionResume
 	resumeAt    time.Time
+	resumeWhy   string // the last check's verdict, when it wasn't kept
 
 	// A split: a takes ratio of the space.
 	vertical bool

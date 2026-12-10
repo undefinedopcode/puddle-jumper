@@ -208,7 +208,9 @@ func (pj *jumper) savedResume(p *pane) *sessionResume {
 		if cwd == "" {
 			cwd, _ = os.Readlink(fmt.Sprintf("/proc/%d/cwd", pid))
 		}
-		if v := rules.Check(r.argv, cwd, resume.Live(pid, leader)); v.Trusted && conversationKept(v.Command) {
+		v := rules.Check(r.argv, cwd, resume.Live(pid, leader))
+		p.resumeWhy = string(v.Reason) // (why the last wasn't kept, for tests)
+		if v.Trusted && conversationKept(v.Command) {
 			p.resumeSaved = &sessionResume{Argv: v.Command, Cwd: cwd}
 			break
 		}
