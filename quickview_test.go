@@ -295,7 +295,7 @@ func TestQuickViewLog(t *testing.T) {
 	os.WriteFile(log, []byte(b.String()), 0o644)
 	pj.settings.LocalServer = "atlantis"
 	pj.openPrefs()
-	pj.prefs.st.Page = "servers"
+	pj.prefs.st.Page = "rex"
 	pj.dispatch(zp.Click{ID: "set.local.log"})
 	q := &pj.qv
 	if !q.open || !q.log || !q.follow {

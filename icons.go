@@ -21,8 +21,9 @@ func lucide(name string) *zp.IconImage {
 }
 
 var (
-	iconLocal = lucide("square-terminal")
-	iconTmux  = connection("tmux-tab-icon")
+	iconLocal  = lucide("square-terminal")
+	iconServer = lucide("server")
+	iconTmux   = connection("tmux-tab-icon")
 )
 
 // connection is one of PuddleJumper's own connection icons.

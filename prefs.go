@@ -22,7 +22,7 @@ import (
 type prefsState struct {
 	open bool
 	// st: the page shown ("appearance", "colours", "terminal", "window",
-	// "profiles", "servers"), the search, narrow or not.
+	// "profiles", "rex", "servers"), the search, narrow or not.
 	st         zp.SettingsState
 	profile    string // the profile being edited
 	server     string // the saved server being edited
@@ -86,7 +86,7 @@ func (pj *jumper) openPrefs() {
 	if p.st.Page == "" {
 		p.st.Page = "appearance"
 	}
-	if p.st.Page == "servers" {
+	if p.st.Page == "rex" {
 		pj.checkLocal()
 	}
 	if pj.file.profileIndex(p.profile) < 0 {
@@ -148,8 +148,8 @@ func (pj *jumper) prefsView() *zp.El {
 }
 
 // prefsPages are the settings' pages: their settings are prefsSettings';
-// some have content of their own (the scheme gallery, the profiles, the
-// servers), found by search through their keywords.
+// some have content of their own (the scheme gallery, the profiles, Rex's,
+// the servers), found by search through their keywords.
 func (pj *jumper) prefsPages() []zp.SettingsPage {
 	pages := []zp.SettingsPage{
 		{Key: "appearance", Label: "Appearance", Icon: iconLocal},
@@ -157,7 +157,8 @@ func (pj *jumper) prefsPages() []zp.SettingsPage {
 		{Key: "terminal", Label: "Terminal", Icon: iconSettings},
 		{Key: "window", Label: "Tabs & Window", Icon: iconWindow},
 		{Key: "profiles", Label: "Profiles", Icon: iconProfiles, Keywords: []string{"profile", "program", "shell", "arguments", "ssh", "folder", "start in"}},
-		{Key: "servers", Label: "Servers & Rex", Icon: iconRex, Keywords: []string{"rex", "atlantis", "server", "saved", "scripts", "lua", "remote"}},
+		{Key: "rex", Label: "Rex & atlantis", Icon: iconRex, Keywords: []string{"rex", "atlantis", "local", "this computer", "log", "scripts", "lua"}},
+		{Key: "servers", Label: "Servers", Icon: iconServer, Keywords: []string{"server", "saved", "remote", "ssh", "tmux", "address"}},
 		{Key: "keys", Label: "Keyboard", Icon: iconKeyboard, Keywords: []string{"shortcut", "keys", "keyboard", "bindings", "keymap", "rebind"}},
 	}
 	// Only the page shown builds its own content.
@@ -166,10 +167,12 @@ func (pj *jumper) prefsPages() []zp.SettingsPage {
 		pages[1].Top = pj.schemeGallery()
 	case "profiles":
 		pages[4].Top = pj.profilesPage()
+	case "rex":
+		pages[5].Top = pj.rexPage()
 	case "servers":
-		pages[5].Top = pj.serversPage()
+		pages[6].Top = pj.serversPage()
 	case "keys":
-		pages[6].Top = pj.keysPage()
+		pages[7].Top = pj.keysPage()
 	}
 	return pages
 }
@@ -592,7 +595,7 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			if r.Focus != "" {
 				pj.focusTo = r.Focus
 			}
-			if p.st.Page != page && p.st.Page == "servers" {
+			if p.st.Page != page && p.st.Page == "rex" {
 				pj.checkLocal()
 			}
 			return true

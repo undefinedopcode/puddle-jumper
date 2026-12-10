@@ -450,6 +450,13 @@ func (pj *jumper) rexSessionEvent(ev zp.Event) bool {
 	return false
 }
 
+// ------------------------------------------- Settings › Rex & atlantis --
+
+// rexPage is this computer's Rex server and the scripts Rex sessions run.
+func (pj *jumper) rexPage() *zp.El {
+	return zp.Col(pj.localSection(), pj.rexScriptsSection())
+}
+
 // ------------------------------------------------- Settings › Servers --
 
 func (pj *jumper) serversPage() *zp.El {
@@ -481,7 +488,7 @@ func (pj *jumper) serversPage() *zp.El {
 		).Gap(2),
 	).W(zp.Px(200)).Shrink(0).Gap(6)
 	page := func(saved *zp.El) *zp.El {
-		return zp.Col(pj.localSection(), pj.rexScriptsSection(), pj.section("Saved Servers", saved.Margin(4, 0, 0, 0)))
+		return pj.section("Saved Servers", saved.Margin(4, 0, 0, 0))
 	}
 	if sel == nil {
 		return page(zp.Row(list.H(zp.Px(160)), zp.Text("No servers saved. Add one with +, and it's in the Servers menu.").Fg(t.TextDim).Grow(1)).Gap(16))
