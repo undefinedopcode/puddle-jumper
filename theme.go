@@ -100,6 +100,10 @@ func deskDark(desk desktop.Appearance, ok bool) bool {
 	return true
 }
 
+// pageDark is what web pages are told of the app's light or dark
+// (prefers-color-scheme): dark as the window's theme is, following it.
+func pageDark(t *zp.Theme) bool { return t != nil && !t.IsLight() }
+
 // baseTheme is the window's theme from the settings and the desktop's
 // appearance (ok: it was read).
 func baseTheme(s *Settings, desk desktop.Appearance, ok bool) zp.Theme {

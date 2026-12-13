@@ -78,6 +78,7 @@ func (pj *jumper) qvPageLink(link string) {
 func (pj *jumper) qvHTML() *zp.El {
 	if q := &pj.qv; q.web != nil && q.webTheme != pj.theme {
 		q.web.SetTheme(pj.theme)
+		q.web.SetDark(pageDark(pj.theme))
 		q.webTheme = pj.theme
 	}
 	return zp.WebView(pj.theme, "qv.web", pj.qv.web).W(zp.Pct(100)).Grow(1).H(zp.Px(0)).AutoFocus()

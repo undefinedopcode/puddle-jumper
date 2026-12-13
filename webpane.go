@@ -111,7 +111,7 @@ func webConsole(level, msg string) {
 // newWebPane is a pane showing loc ("": an empty page, to type an address
 // into).
 func (pj *jumper) newWebPane(loc string) *pane {
-	z := web.NewZero(web.ZeroOptions{Fetcher: pj.webFetcher(), Theme: pj.theme,
+	z := web.NewZero(web.ZeroOptions{Fetcher: pj.webFetcher(), Theme: pj.theme, Dark: pageDark(pj.theme),
 		Scripts: true, StorageDir: webStorageDir(), Console: webConsole})
 	p := &pane{id: pj.id("pane"), web: &webPane{z: z, theme: pj.theme}}
 	p.web.dev = web.NewDevTools(p.id + ".dev")
@@ -183,6 +183,7 @@ func (pj *jumper) webBody(t *zp.Theme, p *pane) *zp.El {
 	wp := p.web
 	if wp.theme != pj.theme {
 		wp.z.SetTheme(pj.theme)
+		wp.z.SetDark(pageDark(pj.theme))
 		wp.theme = pj.theme
 	}
 	s := wp.z.Status()
