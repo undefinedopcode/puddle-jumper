@@ -128,13 +128,7 @@ func webConsole(level, msg string) {
 func (pj *jumper) newWebPane(loc string) *pane {
 	z := web.NewZero(web.ZeroOptions{Fetcher: pj.webFetcher(), Theme: pj.theme, Dark: pageDark(pj.theme),
 		Scripts: true, StorageDir: webStorageDir(), Console: webConsole})
-	p := &pane{id: pj.id("pane"), web: &webPane{z: z, theme: pj.theme}}
-	p.web.dev = web.NewDevTools(p.id + ".dev")
-	p.web.dev.Copy = func(s string) {
-		if pj.app != nil {
-			pj.app.SetClipboard(s)
-		}
-	}
+	p := pj.webPaneFor(z)
 	if loc == "" {
 		z.LoadHTML("", "about:blank")
 	} else {
@@ -144,10 +138,28 @@ func (pj *jumper) newWebPane(loc string) *pane {
 	return p
 }
 
+// webPaneFor is a pane showing engine z (a page already under way: a
+// window a page's script opened).
+func (pj *jumper) webPaneFor(z *web.Zero) *pane {
+	p := &pane{id: pj.id("pane"), web: &webPane{z: z, theme: pj.theme}}
+	p.web.dev = web.NewDevTools(p.id + ".dev")
+	p.web.dev.Copy = func(s string) {
+		if pj.app != nil {
+			pj.app.SetClipboard(s)
+		}
+	}
+	return p
+}
+
 // openWebTab opens a tab with a web pane after the current one.
 func (pj *jumper) openWebTab(loc string) {
+	pj.openWebPaneTab(pj.newWebPane(loc), loc)
+}
+
+// openWebPaneTab opens a tab with web pane p after the current one (its
+// address loc).
+func (pj *jumper) openWebPaneTab(p *pane, loc string) {
 	w := pj.space()
-	p := pj.newWebPane(loc)
 	at := min(w.active+1, len(w.tabs))
 	w.tabs = append(w.tabs[:at], append([]*tab{{id: pj.id("tab"), root: p, focus: p}}, w.tabs[at:]...)...)
 	pj.show(at)
@@ -394,10 +406,28 @@ func (pj *jumper) webEvent(ev zp.Event) bool {
 	case zp.WebLoaded:
 		_, p, _ := pj.webPaneOf(e.ID)
 		return p != nil
+	case zp.WebCloseRequested:
+		// The page's script closed its window (one a script opened).
+		t, p, _ := pj.webPaneOf(e.ID)
+		if p == nil {
+			return false
+		}
+		pj.closePane(t, p)
+		return true
 	case zp.WebOpenRequested:
 		_, p, _ := pj.webPaneOf(e.ID)
 		if p == nil {
 			return false
+		}
+		if z, ok := e.Page.(*web.Zero); ok && e.NewWindow && z != nil {
+			// A window the page's script opened: shown as it is, so the
+			// page and it can still reach each other.
+			np := pj.webPaneFor(z)
+			if e.URL != "about:blank" {
+				np.web.addr = e.URL
+			}
+			pj.openWebPaneTab(np, e.URL) // (not "": the address bar isn't focused)
+			return true
 		}
 		u, err := url.Parse(e.URL)
 		if err == nil && e.NewWindow && (u.Scheme == "http" || u.Scheme == "https" || u.Scheme == "file") {

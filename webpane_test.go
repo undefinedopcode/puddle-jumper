@@ -80,6 +80,17 @@ func TestWebPane(t *testing.T) {
 	if n := len(pj.space().tabs); n != 2 || pj.current().focus.web == nil {
 		t.Fatalf("%d tabs", n)
 	}
+	// A window the page's script opened is shown as it is (the engine the
+	// page has), and closes when its script closes it.
+	pop := web.NewZero(web.ZeroOptions{})
+	pj.webEvent(zp.WebOpenRequested{ID: p.id, URL: "https://e.com/pop", NewWindow: true, Page: pop})
+	if n := len(pj.space().tabs); n != 3 || pj.current().focus.web == nil || pj.current().focus.web.z != pop {
+		t.Fatalf("popup: %d tabs", n)
+	}
+	pj.webEvent(zp.WebCloseRequested{ID: pj.current().focus.id})
+	if n := len(pj.space().tabs); n != 2 {
+		t.Fatalf("popup closed: %d tabs", n)
+	}
 	var opened string
 	pj.browser = func(u string) error { opened = u; return nil }
 	pj.webEvent(zp.WebOpenRequested{ID: p.id, URL: "mailto:x@e.com"})
