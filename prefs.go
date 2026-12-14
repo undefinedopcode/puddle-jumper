@@ -300,6 +300,9 @@ func (pj *jumper) prefsSettings() []zp.Setting {
 			Value:       s.ResumePrograms, Default: d.ResumePrograms, Disabled: !s.Reopen},
 		{ID: "set.confirmclose", Page: "window", Section: "Quitting", Label: "Ask while programs run",
 			Description: "Before quitting, or closing a workspace, with programs running in its terminals.", Value: s.ConfirmClose, Default: d.ConfirmClose},
+		{ID: "set.plainua", Page: "window", Section: "Web Pages", Label: "Tell sites only that this is zeropoint",
+			Description: "Leave out the parts of the user agent borrowed from Chrome. Some sites then send a simpler page, or turn the browser away (Google's sign-in may). From the next page loaded.",
+			Keywords:    []string{"user agent", "ua", "chrome", "compatibility", "browser"}, Value: s.PlainUserAgent, Default: d.PlainUserAgent},
 	}
 	if strings.HasPrefix(s.WallpaperTint, "#") { // a colour of your own: its well, after the choice
 		at := slices.IndexFunc(list, func(x zp.Setting) bool { return x.ID == "set.bgtint" })
@@ -761,6 +764,9 @@ func (pj *jumper) prefsEvent(ev zp.Event) bool {
 			pj.change(func(s *Settings) { s.CrossfadeTabs = e.On })
 		case "set.sidebarglass":
 			pj.change(func(s *Settings) { s.SidebarGlass = e.On })
+		case "set.plainua":
+			pj.change(func(s *Settings) { s.PlainUserAgent = e.On })
+			pj.applyUserAgent()
 		case "set.quietfocus":
 			pj.change(func(s *Settings) { s.QuietFocus = e.On })
 		case "set.notify":

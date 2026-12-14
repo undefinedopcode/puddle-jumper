@@ -113,6 +113,9 @@ type Settings struct {
 	StartAtLaunch   bool   `json:"startLocalAtLaunch,omitempty"` // started with the app
 
 	QuickViewSource bool `json:"quickViewSource,omitempty"` // Markdown in Quick View as its source, not rendered
+	// PlainUserAgent: web panes tell sites only that they're zeropoint,
+	// without the tokens borrowed from Chrome (web.PlainUserAgent).
+	PlainUserAgent bool `json:"webPlainUserAgent,omitempty"`
 }
 
 // SavedServer is a server in the Servers menu, as PuddleJumper's: a Rex

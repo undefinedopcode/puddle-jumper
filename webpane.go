@@ -52,8 +52,23 @@ var (
 func (pj *jumper) webFetcher() web.Fetcher {
 	if pj.webFetch == nil {
 		pj.webFetch = web.NewBrowserFetcher("puddle-jumper")
+		pj.applyUserAgent()
 	}
 	return pj.webFetch
+}
+
+// applyUserAgent gives the web panes' fetcher the user agent the
+// settings ask for: from the next request, and the pages loaded after.
+func (pj *jumper) applyUserAgent() {
+	nf, ok := pj.webFetch.(*web.NetFetcher)
+	if !ok {
+		return
+	}
+	ua := ""
+	if pj.settings != nil && pj.settings.PlainUserAgent {
+		ua = web.PlainUserAgent
+	}
+	nf.SetUserAgent(ua)
 }
 
 // webStorageDir is where pages' localStorage is kept.
