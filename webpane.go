@@ -10,6 +10,7 @@ import (
 	"time"
 
 	zp "github.com/undefinedopcode/zeropoint"
+	"github.com/undefinedopcode/zeropoint/audio"
 	"github.com/undefinedopcode/zeropoint/web"
 )
 
@@ -123,11 +124,21 @@ func webConsole(level, msg string) {
 	fmt.Fprintf(consoleOut, "%s %s: %s\n", time.Now().Format("15:04:05"), level, msg)
 }
 
+// webAudio is the sound output pages' <audio> and <video> play through:
+// the system's, else none (their time passes as it would, unheard).
+// Tests make it none.
+var webAudio = func() *audio.Mixer {
+	if m, err := audio.Device(); err == nil {
+		return m
+	}
+	return nil
+}
+
 // newWebPane is a pane showing loc ("": an empty page, to type an address
 // into).
 func (pj *jumper) newWebPane(loc string) *pane {
 	z := web.NewZero(web.ZeroOptions{Fetcher: pj.webFetcher(), Theme: pj.theme, Dark: pageDark(pj.theme),
-		Scripts: true, StorageDir: webStorageDir(), Console: webConsole})
+		Scripts: true, StorageDir: webStorageDir(), Console: webConsole, Audio: webAudio()})
 	p := pj.webPaneFor(z)
 	if loc == "" {
 		z.LoadHTML("", "about:blank")
