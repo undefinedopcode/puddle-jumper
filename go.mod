@@ -6,7 +6,7 @@ require (
 	github.com/coder/websocket v1.8.15
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/undefinedopcode/atlantis v0.0.0-20261204222708-7d476106192e
-	github.com/undefinedopcode/zeropoint v0.0.0-20261215195709-e1558cc4cceb
+	github.com/undefinedopcode/zeropoint v0.0.0-20261215203135-2b9f0f30e278
 	golang.org/x/crypto v0.61.0
 	golang.org/x/sys v0.51.0
 )
@@ -14,7 +14,6 @@ require (
 require (
 	github.com/alecthomas/chroma/v2 v2.24.1 // indirect
 	github.com/andybalholm/brotli v1.1.1 // indirect
-	github.com/arabian9ts/aac-go v0.1.0 // indirect
 	github.com/creack/pty v1.1.24 // indirect
 	github.com/dlclark/regexp2 v1.12.0 // indirect
 	github.com/dlclark/regexp2/v2 v2.13.2 // indirect
