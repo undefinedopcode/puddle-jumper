@@ -139,7 +139,7 @@ var webAudio = func() *audio.Mixer {
 func (pj *jumper) newWebPane(loc string) *pane {
 	z := web.NewZero(web.ZeroOptions{Fetcher: pj.webFetcher(), Theme: pj.theme, Dark: pageDark(pj.theme),
 		Scripts: true, StorageDir: webStorageDir(), Console: webConsole, Audio: webAudio(),
-		Capture: webCapture(), Permissions: pj.webPermissions()})
+		Capture: webCapture(), Permissions: pj.webPermissions(), ProtocolHandlers: pj.webProtocolHandlers()})
 	p := pj.webPaneFor(z)
 	if loc == "" {
 		z.LoadHTML("", "about:blank")
