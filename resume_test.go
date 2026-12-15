@@ -9,6 +9,7 @@ import (
 
 	zp "github.com/undefinedopcode/zeropoint"
 	"github.com/undefinedopcode/zeropoint/audio"
+	"github.com/undefinedopcode/zeropoint/web"
 )
 
 // The helper runs this binary again: under go test, the test binary.
@@ -16,7 +17,8 @@ func TestMain(m *testing.M) {
 	if len(os.Args) == 3 && os.Args[1] == "--resume-helper" {
 		os.Exit(runResumeHelper(os.Args[2]))
 	}
-	webAudio = func() *audio.Mixer { return nil } // (never the speakers)
+	webAudio = func() *audio.Mixer { return nil }         // (never the speakers)
+	webCapture = func() web.CaptureDevices { return nil } // (never the camera or microphone)
 	code := m.Run()
 	if atlantisBin != "" { // the atlantis the Rex tests built
 		os.RemoveAll(filepath.Dir(atlantisBin))

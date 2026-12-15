@@ -75,6 +75,7 @@ type jumper struct {
 	// of a sequence so far, and the mode it's in.
 	rexKeys   *rexSession
 	prompt    *rexPrompt  // a Rex action's question (rexactions.go)
+	perms     *webPerms   // what sites may use (webcapture.go)
 	copies    []*fileCopy // copies to and from Rex servers (rexfilecopy.go)
 	copyGen   int
 	notes     []*noteToast // notifications of our own, in the window (toasts.go)
