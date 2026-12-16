@@ -17,10 +17,11 @@ func TestMain(m *testing.M) {
 	if len(os.Args) == 3 && os.Args[1] == "--resume-helper" {
 		os.Exit(runResumeHelper(os.Args[2]))
 	}
-	webAudio = func() *audio.Mixer { return nil }           // (never the speakers)
-	webCapture = func() web.CaptureDevices { return nil }   // (never the camera or microphone)
-	webGamepads = func() web.Gamepads { return nil }        // (nor the controllers)
-	webSpeech = func() web.SpeechSynthesizer { return nil } // (nor speaks)
+	webAudio = func() *audio.Mixer { return nil }              // (never the speakers)
+	webCapture = func() web.CaptureDevices { return nil }      // (never the camera or microphone)
+	webGamepads = func() web.Gamepads { return nil }           // (nor the controllers)
+	webSpeech = func() web.SpeechSynthesizer { return nil }    // (nor speaks)
+	webRecognizer = func() web.SpeechRecognizer { return nil } // (nor listens)
 	code := m.Run()
 	if atlantisBin != "" { // the atlantis the Rex tests built
 		os.RemoveAll(filepath.Dir(atlantisBin))

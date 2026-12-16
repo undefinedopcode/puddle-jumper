@@ -21,6 +21,16 @@ var webGamepads = func() web.Gamepads { return web.SystemGamepads() }
 // looked for once; pages see no speech without it. Tests make it none.
 var webSpeech = sync.OnceValue(web.SystemSpeech)
 
+// webRecognizer recognizes speech for pages (SpeechRecognition): a
+// go-whisper server's ($GOWHISPER_ADDR, else localhost:8084), looked
+// for once; pages see no recognition without one. Tests make it none.
+var webRecognizer = sync.OnceValue(func() web.SpeechRecognizer {
+	if w := web.FindWhisper(2 * time.Second); w != nil {
+		return w
+	}
+	return nil
+})
+
 // webPerms are what each site's been allowed (or refused) for the run:
 // a page asking for what's undecided asks the person, in the prompt
 // panel. Esc decides nothing (the page may ask again).
