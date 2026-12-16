@@ -19,6 +19,7 @@ func TestMain(m *testing.M) {
 	}
 	webAudio = func() *audio.Mixer { return nil }         // (never the speakers)
 	webCapture = func() web.CaptureDevices { return nil } // (never the camera or microphone)
+	webGamepads = func() web.Gamepads { return nil }      // (nor the controllers)
 	code := m.Run()
 	if atlantisBin != "" { // the atlantis the Rex tests built
 		os.RemoveAll(filepath.Dir(atlantisBin))

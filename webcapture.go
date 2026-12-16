@@ -13,6 +13,10 @@ import (
 // system's. Tests make it none.
 var webCapture = func() web.CaptureDevices { return web.SystemCaptureDevices("PuddleJumper") }
 
+// webGamepads is the game controllers pages may read (once the person
+// presses a button on one): the system's. Tests make it none.
+var webGamepads = func() web.Gamepads { return web.SystemGamepads() }
+
 // webPerms are what each site's been allowed (or refused) for the run:
 // a page asking for what's undecided asks the person, in the prompt
 // panel. Esc decides nothing (the page may ask again).
