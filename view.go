@@ -117,6 +117,9 @@ func (pj *jumper) view() *zp.El {
 	}, zp.Col(panes, pj.statusBar(ct)).Grow(1)).Bg(ct.Window).Fg(ct.Text)
 	layers := []*zp.El{main, pj.prefsView(), pj.schemeEditor(), pj.spaceDialog(), pj.closeSpaceBox(), pj.quitBox(), pj.tmuxCloseBox(), pj.rexCloseBox(), pj.rexConnectView(), pj.sshAskView(), pj.keysView(), pj.aboutView(), pj.quickViewView()}
 	layers = append(layers, pj.rexSessionBoxes()...)
+	if v := pj.webFullView(); v != nil {
+		layers = append(layers, v) // (over it all but the page's prompts)
+	}
 	layers = append(layers, pj.pasteBox(), pj.promptView())
 	layers = append(layers, pj.startAskView(), pj.stopAskView())
 	root := zp.Stack(layers...).Grow(1).OwnTitlebar(true) // the Shell's

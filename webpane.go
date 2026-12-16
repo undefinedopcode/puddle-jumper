@@ -258,6 +258,9 @@ func (pj *jumper) webBody(t *zp.Theme, p *pane) *zp.El {
 		progress.Kids(zp.Row().W(zp.Pct(max(0.05, s.Progress) * 100)).H(zp.Px(2)).Bg(t.Accent))
 	}
 	view := zp.WebView(pj.theme, p.id, wp.z).Grow(1).H(zp.Px(0)).Radius(7).Clip()
+	if pj.full.pane == p {
+		view = zp.Col().Grow(1) // (it's over the window: webFullView)
+	}
 	if wp.dev != nil && wp.dev.Open {
 		view = wp.dev.View(t, wp.z, view).H(zp.Px(0))
 	}
@@ -356,7 +359,7 @@ func (pj *jumper) devToolsEvent(ev zp.Event) bool {
 
 // webEvent handles web panes' events; it reports whether ev was one.
 func (pj *jumper) webEvent(ev zp.Event) bool {
-	if pj.devToolsEvent(ev) {
+	if pj.devToolsEvent(ev) || pj.webFullscreenEvent(ev) {
 		return true
 	}
 	switch e := ev.(type) {

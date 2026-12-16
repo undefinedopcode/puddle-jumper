@@ -25,6 +25,7 @@ import (
 type jumper struct {
 	app      *zp.App
 	win      *zp.Window
+	full     webFull // a page's fullscreen (webfullscreen.go)
 	theme    *zp.Theme
 	untinted *zp.Theme       // theme before the System scheme's tint (tint.go)
 	settings *Settings       // in use: file, with override applied
