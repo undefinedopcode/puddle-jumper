@@ -152,6 +152,9 @@ func (pj *jumper) watchNotifications() {
 	pj.notesWatched = true
 	_, err := desktop.WatchNotifications(func(e desktop.NotificationEvent) {
 		pj.post(func() {
+			if pj.webNoteEvent(e) {
+				return
+			}
 			if tabID, ok := pj.scriptNotes[e.ID]; ok && e.ID != 0 {
 				if e.Closed {
 					delete(pj.scriptNotes, e.ID)

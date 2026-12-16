@@ -90,6 +90,8 @@ type jumper struct {
 	scriptNotified map[string]time.Time
 	scriptNotes    map[uint32]string
 	notify         func(desktop.Notification) // notifications, in tests
+	webNotes       map[string]*webNote        // pages' notifications, by their ids (webnotify.go)
+	webNoteSeq     uint32                     // (a test's notifications' ids)
 	rexTyped       [][]string
 	rexMode        string
 	statusMsg      string // showStatus's

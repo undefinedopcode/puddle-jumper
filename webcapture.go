@@ -89,5 +89,8 @@ func permTitle(origin string, names []string) string {
 	if u, err := url.Parse(origin); err == nil && u.Host != "" {
 		site = strings.TrimPrefix(u.Host, "www.")
 	}
+	if len(names) == 1 && names[0] == "notifications" {
+		return site + " wants to show notifications"
+	}
 	return site + " wants to use your " + strings.Join(names, " and ")
 }
