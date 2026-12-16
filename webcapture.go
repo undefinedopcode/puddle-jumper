@@ -17,6 +17,10 @@ var webCapture = func() web.CaptureDevices { return web.SystemCaptureDevices("Pu
 // presses a button on one): the system's. Tests make it none.
 var webGamepads = func() web.Gamepads { return web.SystemGamepads() }
 
+// webSpeech speaks for pages (speechSynthesis): the system's (Piper),
+// looked for once; pages see no speech without it. Tests make it none.
+var webSpeech = sync.OnceValue(web.SystemSpeech)
+
 // webPerms are what each site's been allowed (or refused) for the run:
 // a page asking for what's undecided asks the person, in the prompt
 // panel. Esc decides nothing (the page may ask again).
