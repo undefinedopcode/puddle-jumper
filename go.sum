@@ -153,6 +153,8 @@ github.com/tailscale/web-client-prebuilt v0.0.0-20250124233751-d4cd19a26976 h1:U
 github.com/tailscale/web-client-prebuilt v0.0.0-20250124233751-d4cd19a26976/go.mod h1:agQPE6y6ldqCOui2gkIh7ZMztTkIQKH049tv8siLuNQ=
 github.com/tailscale/wireguard-go v0.0.0-20260715223240-2e01ba5b00f0 h1:CnIEL2n7Xql6Ux1k+Vu5S5ubDHCT/kxFgkKCY8FjefU=
 github.com/tailscale/wireguard-go v0.0.0-20260715223240-2e01ba5b00f0/go.mod h1:6SerzcvHWQchKO2BfNdmquA77CHSECZuFl+D9fp4RnI=
+github.com/tetratelabs/wazero v1.12.0 h1:DuWcpNu/FzgEXgGBDp8J1Spc+CWOvvtvVyjKlaZopYU=
+github.com/tetratelabs/wazero v1.12.0/go.mod h1:LvKtzl2RqO4gyF27BiXU+nKAjcV8f38U+kP/q2vgxh0=
 github.com/tphakala/go-opus v1.4.0 h1:Rt63c7OjPq7Fe2jQgUfQxQl1BC21CEnrLULNdxtffP8=
 github.com/tphakala/go-opus v1.4.0/go.mod h1:BjrAk2Jf16arkoj6aeIeE/Nnsnq3IRJgzY+kNn3jlH4=
 github.com/tphakala/simd v1.14.0 h1:f1ZBojSE3udWggptQpGyTynVfVdCZxd/KTTfaiDeoCA=
@@ -167,6 +169,8 @@ github.com/undefinedopcode/zeropoint v0.0.0-20261217212642-a7d0eddf27f3 h1:XNHo0
 github.com/undefinedopcode/zeropoint v0.0.0-20261217212642-a7d0eddf27f3/go.mod h1:MUiBGqfebIxlbNnmxbDDidn0tuH1LCFhYJxXNrei61k=
 github.com/undefinedopcode/zeropoint v0.0.0-20261217224807-743127cdc3fa h1:F9F9Bqx0rhXmiUr1i5ALj+9QsVfn9UWXQzWB2KjHICU=
 github.com/undefinedopcode/zeropoint v0.0.0-20261217224807-743127cdc3fa/go.mod h1:MUiBGqfebIxlbNnmxbDDidn0tuH1LCFhYJxXNrei61k=
+github.com/undefinedopcode/zeropoint v0.0.0-20261218002623-5d8024ad5ba6 h1:T8vKdSdGndrGun+oNLNeMy48iKtNk3LiPVehJV+9Gr0=
+github.com/undefinedopcode/zeropoint v0.0.0-20261218002623-5d8024ad5ba6/go.mod h1:K6pA9ACiRN4FUMEx6OB6G8VilcnKW1CtsdRuRIinuzs=
 github.com/wlynxg/anet v0.0.5 h1:J3VJGi1gvo0JwZ/P1/Yc/8p63SoW98B5dHkYDmpgvvU=
 github.com/wlynxg/anet v0.0.5/go.mod h1:eay5PRQr7fIVAMbTbchTnO9gG65Hg/uYGdc7mguHxoA=
 github.com/x448/float16 v0.8.4 h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=

@@ -6,7 +6,7 @@ require (
 	github.com/coder/websocket v1.8.15
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/undefinedopcode/atlantis v0.0.0-20261204222708-7d476106192e
-	github.com/undefinedopcode/zeropoint v0.0.0-20261217224807-743127cdc3fa
+	github.com/undefinedopcode/zeropoint v0.0.0-20261218002623-5d8024ad5ba6
 	golang.org/x/crypto v0.61.0
 	golang.org/x/sys v0.51.0
 )
@@ -54,6 +54,7 @@ require (
 	github.com/pion/webrtc/v4 v4.2.30 // indirect
 	github.com/refraction-networking/utls v1.8.2 // indirect
 	github.com/tailscale/go-winio v0.0.0-20231025203758-c4f33415bf55 // indirect
+	github.com/tetratelabs/wazero v1.12.0 // indirect
 	github.com/tphakala/go-opus v1.4.0 // indirect
 	github.com/tphakala/simd v1.14.0 // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect
