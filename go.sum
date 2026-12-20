@@ -165,6 +165,8 @@ github.com/undefinedopcode/zeropoint v0.0.0-20261220080027-6d58903617d2 h1:++/22
 github.com/undefinedopcode/zeropoint v0.0.0-20261220080027-6d58903617d2/go.mod h1:K6pA9ACiRN4FUMEx6OB6G8VilcnKW1CtsdRuRIinuzs=
 github.com/undefinedopcode/zeropoint v0.0.0-20261220200723-e0879e152a01 h1:NkK4JdA3Qi+1DxipskK0sKd3+er7w3q4kPVpTW5vDlg=
 github.com/undefinedopcode/zeropoint v0.0.0-20261220200723-e0879e152a01/go.mod h1:K6pA9ACiRN4FUMEx6OB6G8VilcnKW1CtsdRuRIinuzs=
+github.com/undefinedopcode/zeropoint v0.0.0-20261220203458-f318b67cd453 h1:FNIrx7dJPc4VIaCPJ9MQG9KEHtOJoACwzVMXCzbiBUc=
+github.com/undefinedopcode/zeropoint v0.0.0-20261220203458-f318b67cd453/go.mod h1:K6pA9ACiRN4FUMEx6OB6G8VilcnKW1CtsdRuRIinuzs=
 github.com/wlynxg/anet v0.0.5 h1:J3VJGi1gvo0JwZ/P1/Yc/8p63SoW98B5dHkYDmpgvvU=
 github.com/wlynxg/anet v0.0.5/go.mod h1:eay5PRQr7fIVAMbTbchTnO9gG65Hg/uYGdc7mguHxoA=
 github.com/x448/float16 v0.8.4 h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=
