@@ -460,3 +460,32 @@ func TestLocalOnly(t *testing.T) {
 		t.Fatalf("web fetch: %v %v", r, err)
 	}
 }
+
+// A PDF shows as its pages, whatever the choice of source or rendered.
+func TestQuickViewPDF(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	d := t.TempDir()
+	pdf := "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n" +
+		"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 300]>>endobj\n4 0 obj<</Title(Made)>>endobj\ntrailer<</Root 1 0 R/Info 4 0 R>>\n%%EOF"
+	os.WriteFile(filepath.Join(d, "a.PDF"), []byte(pdf), 0o644)
+	pj, p, settle := qvJumper(t, d)
+	pj.settings.QuickViewSource = true
+	pj.openQuickView(p, []qvItem{{path: "a.PDF"}}, 0)
+	settle()
+	q := &pj.qv
+	if !q.pdf || !pj.qvRendered() || q.web == nil {
+		t.Fatalf("pdf %v, rendered %v, engine %v, %s", q.pdf, pj.qvRendered(), q.web != nil, q.err)
+	}
+	if !q.web.WaitLoaded(20 * time.Second) { // (its engine's compiled, the first time)
+		t.Fatal("it didn't load")
+	}
+	var s zp.WebState
+	q.web.Update(&s)
+	if s.Title != "Made" {
+		t.Errorf("title %q", s.Title)
+	}
+	if pj.quickViewView() == nil {
+		t.Fatal("no view")
+	}
+	pj.closeQuickView()
+}

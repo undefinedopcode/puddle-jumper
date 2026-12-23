@@ -33,7 +33,8 @@ per project, and sessions that live on, locally or on a server.
   prefix keys.
 - **Quick View.** Ctrl+Shift+Y (or Ctrl+Shift+click) on a file a terminal
   mentions shows it: code with its syntax coloured, images, folders,
-  Markdown rendered as on the web, even HTML pages. A `file:12` link opens
+  Markdown rendered as on the web, even HTML pages
+  and PDFs. A `file:12` link opens
   at its line.
 - **Web panes.** Open a web page in a pane beside your terminals: docs,
   a dev server, a dashboard.

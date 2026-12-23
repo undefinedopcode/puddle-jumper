@@ -196,7 +196,7 @@ func (pj *jumper) qvBack() {
 // qvRendered says whether Quick View shows its Markdown (or web page)
 // rendered.
 func (pj *jumper) qvRendered() bool {
-	return (pj.qv.markdown || pj.qv.html) && !pj.settings.QuickViewSource
+	return pj.qv.pdf || (pj.qv.markdown || pj.qv.html) && !pj.settings.QuickViewSource
 }
 
 // qvMarkdown is the document rendered, scrolling.

@@ -30,8 +30,8 @@ import (
 // under the pointer (or the last one shown), and Left and Right step
 // through the others; Ctrl+Shift+click, or Quick View in the terminal's
 // menu, shows one. Text is shown with its syntax coloured in the pane's
-// colour scheme, at the line a "file:12" link names; images as images; a
-// folder as its listing. A file on a Rex server is copied here first (to
+// colour scheme, at the line a "file:12" link names; images as images;
+// PDFs and web pages as they look; a folder as its listing. A file on a Rex server is copied here first (to
 // a temporary folder, gone when Quick View closes).
 
 const cmdQuickView = "quick-view"
@@ -39,6 +39,17 @@ const cmdQuickView = "quick-view"
 // qvLimit is the largest file Quick View shows (or copies from a server
 // to show).
 const qvLimit = 16 << 20
+
+// qvPDFLimit is the largest PDF: they're read a page at a time, and
+// scanned ones are large.
+const qvPDFLimit = 200 << 20
+
+func qvLimitOf(path string) int64 {
+	if isPDF(path) {
+		return qvPDFLimit
+	}
+	return qvLimit
+}
 
 // qvLogTail is how much of a log's end Quick View shows.
 const qvLogTail = 2 << 20
@@ -85,6 +96,9 @@ type quickView struct {
 	// A web page (HTML) is shown rendered too, by web: its engine.
 	html bool
 	web  *web.Zero
+	// A PDF is shown by the engine as well (html is set too); it has no
+	// source to show.
+	pdf bool
 	// webTheme is the theme the page was given (its colours for what
 	// the page leaves unset).
 	webTheme *zp.Theme
@@ -364,8 +378,9 @@ func (pj *jumper) loadRemote(s *rexSession, p *pane, it qvItem, gen int) {
 			}
 			tooBig := false
 			last := time.Now()
+			limit := qvLimitOf(it.path)
 			progress := func(done, total int64) {
-				if total > qvLimit {
+				if total > limit {
 					tooBig = true
 					cancel()
 					return
@@ -383,7 +398,7 @@ func (pj *jumper) loadRemote(s *rexSession, p *pane, it qvItem, gen int) {
 			var r quickView
 			switch {
 			case tooBig:
-				r = quickView{err: "It's too big to show here (over " + sizeText(qvLimit) + "). Open copies it to Downloads."}
+				r = quickView{err: "It's too big to show here (over " + sizeText(limit) + "). Open copies it to Downloads."}
 			case err != nil:
 				r = quickView{err: "Couldn't copy it from " + host + ": " + err.Error()}
 			case len(placed) != 1:
@@ -477,8 +492,12 @@ func readForView(path string) quickView {
 		return r
 	}
 	r.size = st.Size()
-	if r.size > qvLimit {
+	if r.size > qvLimitOf(path) {
 		r.err = "It's too big to show here (" + sizeText(r.size) + "). Open shows it in its app."
+		return r
+	}
+	if isPDF(path) {
+		r.html, r.pdf = true, true
 		return r
 	}
 	data, err := os.ReadFile(path)
@@ -770,7 +789,7 @@ func (pj *jumper) quickViewView() *zp.El {
 		back = button("back", zp.IconChevronLeft, "Back")
 	}
 	mode := zp.Row()
-	if (q.markdown || q.html) && !q.loading && q.err == "" {
+	if (q.markdown || q.html) && !q.pdf && !q.loading && q.err == "" {
 		mode = pj.qvModeSwitch()
 	}
 	header := zp.Row(
@@ -813,6 +832,9 @@ func (pj *jumper) quickViewView() *zp.El {
 	case pj.qvRendered() && q.html:
 		body = pj.qvHTML()
 		info = "Web page · " + sizeText(q.size)
+		if q.pdf {
+			info = "PDF · " + sizeText(q.size)
+		}
 	case pj.qvRendered():
 		body = pj.qvMarkdown()
 		info = "Markdown · " + sizeText(q.size)

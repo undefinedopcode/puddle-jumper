@@ -27,6 +27,10 @@ func isHTML(name string) bool {
 	return false
 }
 
+// isPDF says whether a file's name says it's a PDF. The engine shows them
+// too: their pages, with text to select and find.
+func isPDF(name string) bool { return strings.EqualFold(filepath.Ext(name), ".pdf") }
+
 // fileURL is a local file's URL.
 func fileURL(path string) string {
 	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()
