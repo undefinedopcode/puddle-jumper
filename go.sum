@@ -179,8 +179,8 @@ github.com/undefinedopcode/atlantis v0.0.0-20261204222708-7d476106192e h1:9EIEc0
 github.com/undefinedopcode/atlantis v0.0.0-20261204222708-7d476106192e/go.mod h1:+ljV1651CKcc+5UXOUlr93PtoyFxAm4DvHmTIhef7GE=
 github.com/undefinedopcode/wazero v1.12.0-zp.2 h1:JTPSsXuWWcqTwBNtAOc9+qukWMWYAdNASlYxqCHEshs=
 github.com/undefinedopcode/wazero v1.12.0-zp.2/go.mod h1:LvKtzl2RqO4gyF27BiXU+nKAjcV8f38U+kP/q2vgxh0=
-github.com/undefinedopcode/zeropoint v0.0.0-20261225031833-aab56b5d0a5c h1:JLeqjZOsqkL9OUEL267ZwMYW5QdnhebxSzZzHWkfzRI=
-github.com/undefinedopcode/zeropoint v0.0.0-20261225031833-aab56b5d0a5c/go.mod h1:CzdgbT2AgwBeOg4GKRwDJiwGyIyS0S5p36Ez3pVDWZo=
+github.com/undefinedopcode/zeropoint v0.0.0-20261225032209-30a422479140 h1:5vZv9CIgguHBujD/G2UPJFn/ptXbS6ky4MAdhTpnfok=
+github.com/undefinedopcode/zeropoint v0.0.0-20261225032209-30a422479140/go.mod h1:CzdgbT2AgwBeOg4GKRwDJiwGyIyS0S5p36Ez3pVDWZo=
 github.com/wlynxg/anet v0.0.5 h1:J3VJGi1gvo0JwZ/P1/Yc/8p63SoW98B5dHkYDmpgvvU=
 github.com/wlynxg/anet v0.0.5/go.mod h1:eay5PRQr7fIVAMbTbchTnO9gG65Hg/uYGdc7mguHxoA=
 github.com/x448/float16 v0.8.4 h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=
