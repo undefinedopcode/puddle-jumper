@@ -6,7 +6,7 @@ require (
 	github.com/coder/websocket v1.8.15
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/undefinedopcode/atlantis v0.0.0-20261204222708-7d476106192e
-	github.com/undefinedopcode/zeropoint v0.0.0-20261226050806-bf715f075175
+	github.com/undefinedopcode/zeropoint v0.0.0-20261226062926-2b7861529785
 	golang.org/x/crypto v0.61.0
 	golang.org/x/sys v0.51.0
 )
@@ -68,4 +68,4 @@ require (
 	golang.org/x/time v0.15.0 // indirect
 )
 
-replace github.com/tetratelabs/wazero => github.com/undefinedopcode/wazero v1.12.0-zp.2
+replace github.com/tetratelabs/wazero => github.com/undefinedopcode/wazero v1.12.0-zp.3
