@@ -21,6 +21,7 @@ func TestMain(m *testing.M) {
 	webAudio = func() *audio.Mixer { return nil }              // (never the speakers)
 	webCapture = func() web.CaptureDevices { return nil }      // (never the camera or microphone)
 	webMedia = func(*jumper) *nowplaying.Hub { return nil }    // (nor the desktop's player controls)
+	webChoose = nil // (nor its dialogs)
 	webGamepads = func() web.Gamepads { return nil }           // (nor the controllers)
 	webSpeech = func() web.SpeechSynthesizer { return nil }    // (nor speaks)
 	webRecognizer = func() web.SpeechRecognizer { return nil } // (nor listens)
