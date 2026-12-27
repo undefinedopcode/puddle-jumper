@@ -14,6 +14,7 @@ import (
 	"github.com/undefinedopcode/zeropoint/desktop"
 	"github.com/undefinedopcode/zeropoint/ghostty"
 	"github.com/undefinedopcode/zeropoint/web"
+	"github.com/undefinedopcode/zeropoint/web/nowplaying"
 
 	"github.com/undefinedopcode/puddle-jumper/rex"
 	"github.com/undefinedopcode/puddle-jumper/tmux"
@@ -25,7 +26,8 @@ import (
 type jumper struct {
 	app      *zp.App
 	win      *zp.Window
-	full     webFull // a page's fullscreen (webfullscreen.go)
+	media    *nowplaying.Hub // what web panes play, on the desktop (nowPlaying)
+	full     webFull         // a page's fullscreen (webfullscreen.go)
 	theme    *zp.Theme
 	untinted *zp.Theme       // theme before the System scheme's tint (tint.go)
 	settings *Settings       // in use: file, with override applied

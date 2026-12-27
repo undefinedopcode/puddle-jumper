@@ -135,4 +135,7 @@ func main() {
 		log.Fatal(err)
 	}
 	pj.shutdown()
+	if pj.media != nil {
+		pj.media.Close()
+	}
 }

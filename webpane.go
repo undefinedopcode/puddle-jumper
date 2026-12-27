@@ -12,6 +12,7 @@ import (
 	zp "github.com/undefinedopcode/zeropoint"
 	"github.com/undefinedopcode/zeropoint/audio"
 	"github.com/undefinedopcode/zeropoint/web"
+	"github.com/undefinedopcode/zeropoint/web/nowplaying"
 )
 
 // Web panes: a page in a pane, beside the terminals, shown by zeropoint's
@@ -134,13 +135,48 @@ var webAudio = func() *audio.Mixer {
 	return nil
 }
 
+// webMedia is what shows the pages' sound and video in the desktop's
+// player controls and hears its media keys. Tests make it none.
+var webMedia = func(pj *jumper) *nowplaying.Hub {
+	return nowplaying.New("puddlejumper", "PuddleJumper", "puddle-jumper", pj.raisePage)
+}
+
+// nowPlaying is ZeroOptions.NowPlaying for the web panes.
+func (pj *jumper) nowPlaying() func(*web.Zero, *web.Playing) {
+	if pj.media == nil {
+		pj.media = webMedia(pj)
+	}
+	if pj.media == nil {
+		return nil
+	}
+	return pj.media.Changed
+}
+
+// raisePage shows the pane of engine z. It may be called on any
+// goroutine.
+func (pj *jumper) raisePage(z *web.Zero) {
+	pj.post(func() {
+		for _, w := range pj.spaces {
+			for _, t := range w.tabs {
+				for _, p := range t.root.leaves() {
+					if p.web != nil && p.web.z == z {
+						pj.goToTab(t.id)
+						pj.win.Activate("")
+						return
+					}
+				}
+			}
+		}
+	})
+}
+
 // newWebPane is a pane showing loc ("": an empty page, to type an address
 // into).
 func (pj *jumper) newWebPane(loc string) *pane {
 	notes := &webNotifier{pj: pj}
 	z := web.NewZero(web.ZeroOptions{Fetcher: pj.webFetcher(), Theme: pj.theme, Dark: pageDark(pj.theme),
 		Scripts: true, StorageDir: webStorageDir(), Console: webConsole, Audio: webAudio(),
-		Capture: webCapture(), Permissions: pj.webPermissions(), Notifier: notes, Gamepads: webGamepads(), Speech: webSpeech(), Recognizer: webRecognizer(), Credentials: webCredentials(), CredentialPrompt: pj.webCredentialPrompt(), ProtocolHandlers: pj.webProtocolHandlers()})
+		Capture: webCapture(), Permissions: pj.webPermissions(), Notifier: notes, Gamepads: webGamepads(), Speech: webSpeech(), Recognizer: webRecognizer(), Credentials: webCredentials(), CredentialPrompt: pj.webCredentialPrompt(), ProtocolHandlers: pj.webProtocolHandlers(), NowPlaying: pj.nowPlaying()})
 	p := pj.webPaneFor(z)
 	notes.setPane(p.id)
 	if loc == "" {

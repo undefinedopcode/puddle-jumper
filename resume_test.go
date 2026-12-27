@@ -10,6 +10,7 @@ import (
 	zp "github.com/undefinedopcode/zeropoint"
 	"github.com/undefinedopcode/zeropoint/audio"
 	"github.com/undefinedopcode/zeropoint/web"
+	"github.com/undefinedopcode/zeropoint/web/nowplaying"
 )
 
 // The helper runs this binary again: under go test, the test binary.
@@ -19,6 +20,7 @@ func TestMain(m *testing.M) {
 	}
 	webAudio = func() *audio.Mixer { return nil }              // (never the speakers)
 	webCapture = func() web.CaptureDevices { return nil }      // (never the camera or microphone)
+	webMedia = func(*jumper) *nowplaying.Hub { return nil }    // (nor the desktop's player controls)
 	webGamepads = func() web.Gamepads { return nil }           // (nor the controllers)
 	webSpeech = func() web.SpeechSynthesizer { return nil }    // (nor speaks)
 	webRecognizer = func() web.SpeechRecognizer { return nil } // (nor listens)
