@@ -54,10 +54,10 @@ github.com/go-sourcemap/sourcemap v2.1.4+incompatible h1:a+iTbH5auLKxaNwQFg0B+TC
 github.com/go-sourcemap/sourcemap v2.1.4+incompatible/go.mod h1:F8jJfvm2KbVjc5NqelyYJmf/v5J0dwNLS2mL4sNA1Jg=
 github.com/go-task/slim-sprig/v3 v3.0.0 h1:sUs3vkvUymDpBKi3qH1YSqBQk9+9D/8M2mN1vB6EwHI=
 github.com/go-task/slim-sprig/v3 v3.0.0/go.mod h1:W848ghGpv3Qj3dhTPRyJypKRiqCdHZiAzKg9hl15HA8=
-github.com/go-text/typesetting v0.3.5 h1:XZPUooClHY0Vf/rFyUyuPRNEkawARaFzLMQcXLSEyPk=
-github.com/go-text/typesetting v0.3.5/go.mod h1:XZO1hD+nQVyvVa5IicQk7FsCa4PFQaJ2soWAP1f//68=
-github.com/go-text/typesetting-utils v0.0.0-20260419141703-4ffe8874dabc h1:8FGo2It5K75XkavhTiCKExUfVaVDS1feBnLCru5qeoY=
-github.com/go-text/typesetting-utils v0.0.0-20260419141703-4ffe8874dabc/go.mod h1:3/62I4La/HBRX9TcTpBj4eipLiwzf+vhI+7whTc9V7o=
+github.com/go-text/typesetting v0.3.6-0.20261226135024-3ff6526bb861 h1:LU8+PRPCFdLY3fwCAze/DiD/SmIQZJALVg6r4tx4Xyo=
+github.com/go-text/typesetting v0.3.6-0.20261226135024-3ff6526bb861/go.mod h1:pYi2/IwM3pS/mJbB1xGZpca3vzy6N6Zo9ZPfQKtdKzo=
+github.com/go-text/typesetting-utils v0.0.0-20261009215314-bb530f4842f3 h1:KResIOnpMBFzipNLItjFgCoby7E3EjY/ZZC5u0dgSgo=
+github.com/go-text/typesetting-utils v0.0.0-20261009215314-bb530f4842f3/go.mod h1:3/62I4La/HBRX9TcTpBj4eipLiwzf+vhI+7whTc9V7o=
 github.com/go-videodsp/kernels v0.29.0 h1:wUXiDa6mK7nFl7NpPEXp60DRZNWiapineGt0ifxEwW4=
 github.com/go-videodsp/kernels v0.29.0/go.mod h1:+nQCn5NvYhjT8DtUqSplgir5dB4D66rqiGd8R3fimBE=
 github.com/godbus/dbus/v5 v5.2.2 h1:TUR3TgtSVDmjiXOgAAyaZbYmIeP3DPkld3jgKGV8mXQ=
@@ -179,8 +179,8 @@ github.com/undefinedopcode/atlantis v0.0.0-20261204222708-7d476106192e h1:9EIEc0
 github.com/undefinedopcode/atlantis v0.0.0-20261204222708-7d476106192e/go.mod h1:+ljV1651CKcc+5UXOUlr93PtoyFxAm4DvHmTIhef7GE=
 github.com/undefinedopcode/wazero v1.12.0-zp.3 h1:fTu31MYnAojVevYAvbzisH1yCLt3UbPj6QWSaxGTh/8=
 github.com/undefinedopcode/wazero v1.12.0-zp.3/go.mod h1:LvKtzl2RqO4gyF27BiXU+nKAjcV8f38U+kP/q2vgxh0=
-github.com/undefinedopcode/zeropoint v0.0.0-20261227035633-cf6586f23c0b h1:rF0vBzStgvcCBVAOU+rUcz3uegTVKVhOjA9pMGFoTzI=
-github.com/undefinedopcode/zeropoint v0.0.0-20261227035633-cf6586f23c0b/go.mod h1:YxlTDQRr0Edo2vOY6ZIzvIRYy5q9y3JSa1YonuUWEc4=
+github.com/undefinedopcode/zeropoint v0.0.0-20261227041946-ead1a950f1b4 h1:3Z2D0IwDZTKct+95hSzoogPFv6gzgCuNzPbZbALQTCY=
+github.com/undefinedopcode/zeropoint v0.0.0-20261227041946-ead1a950f1b4/go.mod h1:qcvtNOmZ3AVNifKD7d7ZF6CvALpruFWqqLW5wTOEwQI=
 github.com/wlynxg/anet v0.0.5 h1:J3VJGi1gvo0JwZ/P1/Yc/8p63SoW98B5dHkYDmpgvvU=
 github.com/wlynxg/anet v0.0.5/go.mod h1:eay5PRQr7fIVAMbTbchTnO9gG65Hg/uYGdc7mguHxoA=
 github.com/x448/float16 v0.8.4 h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=

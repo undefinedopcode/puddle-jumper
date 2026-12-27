@@ -6,7 +6,7 @@ require (
 	github.com/coder/websocket v1.8.15
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/undefinedopcode/atlantis v0.0.0-20261204222708-7d476106192e
-	github.com/undefinedopcode/zeropoint v0.0.0-20261227035633-cf6586f23c0b
+	github.com/undefinedopcode/zeropoint v0.0.0-20261227041946-ead1a950f1b4
 	golang.org/x/crypto v0.61.0
 	golang.org/x/sys v0.51.0
 )
@@ -23,7 +23,7 @@ require (
 	github.com/go-avkit/bitstream v0.4.0 // indirect
 	github.com/go-avkit/h265 v0.24.2 // indirect
 	github.com/go-sourcemap/sourcemap v2.1.4+incompatible // indirect
-	github.com/go-text/typesetting v0.3.5 // indirect
+	github.com/go-text/typesetting v0.3.6-0.20261226135024-3ff6526bb861 // indirect
 	github.com/go-videodsp/kernels v0.29.0 // indirect
 	github.com/google/pprof v0.0.0-20261207092506-5fc685c84086 // indirect
 	github.com/google/uuid v1.6.0 // indirect
