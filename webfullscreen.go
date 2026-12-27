@@ -1,6 +1,10 @@
 package main
 
-import zp "github.com/undefinedopcode/zeropoint"
+import (
+	"time"
+
+	zp "github.com/undefinedopcode/zeropoint"
+)
 
 // A page's element in fullscreen (requestFullscreen): its web pane fills
 // the window, with no tabs, bars or other panes, and the window fills the
@@ -38,6 +42,11 @@ func (pj *jumper) webFullscreenEvent(ev zp.Event) bool {
 		}
 		if pj.full.pane == p {
 			pj.endWebFull(false)
+		}
+		return true
+	case zp.WebPointerLock:
+		if e.On {
+			pj.addNote(noteToast{title: "Press Esc to show your pointer", timeout: 4 * time.Second})
 		}
 		return true
 	case zp.WindowState:
