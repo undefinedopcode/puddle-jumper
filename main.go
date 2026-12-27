@@ -130,7 +130,10 @@ func main() {
 	}
 	pj.switchTo(pj.cur)
 	pj.runDone = make(chan struct{})
-	go pj.run()
+	go func() {
+		pj.run()
+		app.Post(app.Quit) // (a page's video may have a window open still)
+	}()
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}

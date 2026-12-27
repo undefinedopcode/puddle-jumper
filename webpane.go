@@ -13,6 +13,7 @@ import (
 	"github.com/undefinedopcode/zeropoint/audio"
 	"github.com/undefinedopcode/zeropoint/web"
 	"github.com/undefinedopcode/zeropoint/web/nowplaying"
+	"github.com/undefinedopcode/zeropoint/web/pip"
 )
 
 // Web panes: a page in a pane, beside the terminals, shown by zeropoint's
@@ -170,13 +171,23 @@ func (pj *jumper) raisePage(z *web.Zero) {
 	})
 }
 
+// pictureInPicture opens a window for a page's video
+// (ZeroOptions.PictureInPicture).
+func (pj *jumper) pictureInPicture(p *web.PiP) {
+	go pj.post(func() {
+		if pj.app != nil {
+			pip.Open(pj.app, *pj.theme, p, pj.raisePage)
+		}
+	})
+}
+
 // newWebPane is a pane showing loc ("": an empty page, to type an address
 // into).
 func (pj *jumper) newWebPane(loc string) *pane {
 	notes := &webNotifier{pj: pj}
 	z := web.NewZero(web.ZeroOptions{Fetcher: pj.webFetcher(), Theme: pj.theme, Dark: pageDark(pj.theme),
 		Scripts: true, StorageDir: webStorageDir(), Console: webConsole, Audio: webAudio(),
-		Capture: webCapture(), Permissions: pj.webPermissions(), Notifier: notes, Gamepads: webGamepads(), Speech: webSpeech(), Recognizer: webRecognizer(), Credentials: webCredentials(), CredentialPrompt: pj.webCredentialPrompt(), ProtocolHandlers: pj.webProtocolHandlers(), NowPlaying: pj.nowPlaying()})
+		Capture: webCapture(), Permissions: pj.webPermissions(), Notifier: notes, Gamepads: webGamepads(), Speech: webSpeech(), Recognizer: webRecognizer(), Credentials: webCredentials(), CredentialPrompt: pj.webCredentialPrompt(), ProtocolHandlers: pj.webProtocolHandlers(), NowPlaying: pj.nowPlaying(), PictureInPicture: pj.pictureInPicture})
 	p := pj.webPaneFor(z)
 	notes.setPane(p.id)
 	if loc == "" {
