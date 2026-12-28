@@ -209,6 +209,7 @@ func (pj *jumper) webPaneFor(z *web.Zero) *pane {
 			pj.app.SetClipboard(s)
 		}
 	}
+	p.web.dev.Save = pj.saveTrace
 	return p
 }
 
@@ -379,6 +380,16 @@ func (pj *jumper) devToolsEvent(ev zp.Event) bool {
 	case zp.Toggled:
 		id = e.ID
 	case zp.SplitChanged:
+		id = e.ID
+	case zp.Selected:
+		id = e.ID
+	case zp.Dismiss:
+		id = e.ID
+	case zp.TableEvent:
+		id = e.ID
+	case zp.ContextMenuOpened:
+		id = e.ID
+	case zp.Drag:
 		id = e.ID
 	case zp.FocusMoved:
 		for _, s := range pj.spaces {
