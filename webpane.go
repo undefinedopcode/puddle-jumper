@@ -387,6 +387,8 @@ func (pj *jumper) devToolsEvent(ev zp.Event) bool {
 		id = e.ID
 	case zp.TableEvent:
 		id = e.ID
+	case zp.Activated: // (the Elements tree's)
+		id = e.ID
 	case zp.ContextMenuOpened:
 		id = e.ID
 	case zp.Drag:
