@@ -69,6 +69,7 @@ type Stream struct {
 	theme   Object // the last colours sent
 	themeAs string // them, to compare
 	cancel  context.CancelFunc
+	out     *outbox // calls waiting to be sent
 }
 
 // OpenStream starts streaming a block of a session the connection is
@@ -236,9 +237,62 @@ func (s *Stream) Err() error {
 	return s.err
 }
 
-// target is a request's session and block, with args.
-func (s *Stream) target(args Object) Object {
-	return Object{"session_id": s.Session, "block_id": s.Block, "args": args}
+// outbox is a stream's calls waiting to go on a connection. Rex runs a
+// block's methods as they arrive, not in order: keys sent before the last
+// were answered could swap. So each waits for the answer to the one
+// before, and input that's waiting goes together.
+type outbox struct {
+	conn  *Conn
+	calls []blockCall
+	busy  bool // one is out, not answered yet
+}
+
+type blockCall struct {
+	method string
+	args   Object
+}
+
+// send calls a method of the stream's block, in order, without waiting.
+func (s *Stream) send(c *Conn, method string, args Object) {
+	s.mu.Lock()
+	if s.out == nil || s.out.conn != c {
+		s.out = &outbox{conn: c} // what waited for an old connection is lost with it
+	}
+	o := s.out
+	joined := false
+	if n := len(o.calls); n > 0 && method == "write" && o.calls[n-1].method == "write" {
+		was, _ := o.calls[n-1].args["data"].(string)
+		more, _ := args["data"].(string)
+		if joined = len(was)+len(more) <= maxWrite; joined {
+			o.calls[n-1].args = Object{"data": was + more}
+		}
+	}
+	if !joined {
+		o.calls = append(o.calls, blockCall{method, args})
+	}
+	if o.busy {
+		s.mu.Unlock()
+		return
+	}
+	o.busy = true
+	s.mu.Unlock()
+	s.sendNext(o)
+}
+
+// sendNext sends the first call waiting, and the next once it's answered
+// (or has failed).
+func (s *Stream) sendNext(o *outbox) {
+	s.mu.Lock()
+	if len(o.calls) == 0 || s.out != o {
+		o.busy = false
+		s.mu.Unlock()
+		return
+	}
+	call := o.calls[0]
+	o.calls = o.calls[1:]
+	s.mu.Unlock()
+	o.conn.Go("block.method", blockMethod(s.Session, s.Block, call.method, call.args),
+		func(Object, error) { s.sendNext(o) })
 }
 
 func (s *Stream) control() *Conn {
@@ -261,7 +315,7 @@ func (s *Stream) Write(p []byte) (int, error) {
 		if n == 0 {
 			n = min(len(rest), maxWrite)
 		}
-		c.Go("com.superlogical.terminal.write", s.target(Object{"data": string(rest[:n])}), nil)
+		s.send(c, "write", Object{"data": string(rest[:n])})
 		rest = rest[n:]
 	}
 	return len(p), nil
@@ -281,8 +335,8 @@ func (s *Stream) Resize(cols, rows, width, height int) error {
 	if same || c == nil {
 		return nil
 	}
-	c.Go("com.superlogical.terminal.resize", s.target(Object{"columns": cols, "rows": rows,
-		"cell_width_px": cw, "cell_height_px": ch}), nil)
+	s.send(c, "resize", Object{"columns": cols, "rows": rows,
+		"cell_width_px": cw, "cell_height_px": ch})
 	return nil
 }
 
@@ -300,7 +354,7 @@ func (s *Stream) SetTheme(fg, bg string, palette []string) {
 		return
 	}
 	if c := s.control(); c != nil {
-		c.Go("com.superlogical.terminal.set_theme", s.target(theme), nil)
+		s.send(c, "set_theme", theme)
 	}
 }
 
@@ -311,11 +365,11 @@ func (s *Stream) resend(c *Conn) {
 	size, theme := s.size, s.theme
 	s.mu.Unlock()
 	if size[0] > 0 && size[1] > 0 {
-		c.Go("com.superlogical.terminal.resize", s.target(Object{"columns": size[0], "rows": size[1],
-			"cell_width_px": size[2], "cell_height_px": size[3]}), nil)
+		s.send(c, "resize", Object{"columns": size[0], "rows": size[1],
+			"cell_width_px": size[2], "cell_height_px": size[3]})
 	}
 	if theme != nil {
-		c.Go("com.superlogical.terminal.set_theme", s.target(theme), nil)
+		s.send(c, "set_theme", theme)
 	}
 }
 

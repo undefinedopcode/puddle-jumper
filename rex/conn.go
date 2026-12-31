@@ -147,6 +147,23 @@ func (c *Conn) Call(ctx context.Context, method string, payload Object) (Object,
 	return c.Conn.Call(ctx, method, payload)
 }
 
+// blockMethod is the request that calls a block's own method by its short
+// name (write, resize). A full name (com.superlogical.terminal.write) is
+// only for that creator's blocks: Rex refuses it on others drawn as
+// terminals, such as its file browser and plugins' blocks.
+func blockMethod(session, block, method string, args Object) Object {
+	if args == nil {
+		args = Object{}
+	}
+	return Object{"session_id": session, "block_id": block, "method": method, "args": args}
+}
+
+// CallBlock calls a method of a block, whatever its creator, and waits
+// for its answer.
+func (c *Conn) CallBlock(ctx context.Context, session, block, method string, args Object) (Object, error) {
+	return c.Conn.Call(ctx, "block.method", blockMethod(session, block, method, args))
+}
+
 // Create sends a request that makes something (a session, window, split
 // or block) with a new idempotency key, which it gives back: sent again
 // with the same key (CreateAgain) after the connection drops, the server

@@ -149,8 +149,8 @@ func (s *rexSession) readClipboard(block string, id int64) {
 		offset := 0
 		for {
 			// The server keeps a write for a minute, 16 MiB at most.
-			r, err := c.Call(ctx, "com.superlogical.terminal.clipboard_read", rex.Object{"session_id": session, "block_id": block,
-				"args": rex.Object{"id": id, "offset": offset, "max_bytes": 0xf0000}})
+			r, err := c.CallBlock(ctx, session, block, "clipboard_read",
+				rex.Object{"id": id, "offset": offset, "max_bytes": 0xf0000})
 			if err != nil {
 				log.Printf("puddle-jumper: Rex clipboard_read: %v", err)
 				return
