@@ -466,6 +466,17 @@ func (pj *jumper) webEvent(ev zp.Event) bool {
 			pj.focus(t, p)
 		}
 		return true
+	case zp.SideButton: // the mouse's Back or Forward, which the page left
+		_, p, _ := pj.webPaneOf(e.ID)
+		if p == nil {
+			return false
+		}
+		if e.Forward {
+			p.web.z.Forward()
+		} else {
+			p.web.z.Back()
+		}
+		return true
 	case zp.WebNavigated:
 		_, p, _ := pj.webPaneOf(e.ID)
 		if p == nil {
