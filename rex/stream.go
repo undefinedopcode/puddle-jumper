@@ -15,6 +15,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/coder/websocket"
+
+	"github.com/undefinedopcode/atlantis/pkg/client"
 )
 
 // Terminal streams (atlantis's docs/protocol.md, "Data channel"): a
@@ -24,7 +26,8 @@ import (
 // with Rex's metadata in it (ESC _ rex1;<nonce>;<json> ESC \): the size,
 // the colours, the program exiting. A dropped stream is resumed from the
 // last byte received while the server keeps it; after that a new one
-// starts, with a new snapshot.
+// starts, with a new snapshot. A block that is unavailable (its plugin is
+// down) refuses new streams: they wait for it.
 
 // TerminalProtocol is a terminal stream's subprotocol.
 const TerminalProtocol = "rex.data.terminal.v1"
@@ -39,6 +42,10 @@ const (
 	freshTries = 5        // new streams in a row that may fail
 	rejectBusy = 2        // the server couldn't snapshot yet: try again soon
 	closeGone  = 4000     // the block has gone
+
+	// codeUnavailable refuses a stream of a block whose plugin is down.
+	codeUnavailable = "block_unavailable"
+	unavailableWait = 15 * time.Second // and it's asked for again, if Retry isn't called
 )
 
 // Stream is a terminal block's output and input: a ghostty.Source, give
@@ -69,13 +76,14 @@ type Stream struct {
 	theme   Object // the last colours sent
 	themeAs string // them, to compare
 	cancel  context.CancelFunc
-	out     *outbox // calls waiting to be sent
+	out     *outbox       // calls waiting to be sent
+	retry   chan struct{} // the block may be available again
 }
 
 // OpenStream starts streaming a block of a session the connection is
 // attached to. Reads block until the first stream opens.
 func OpenStream(c *Conn, session, block string) *Stream {
-	s := &Stream{Session: session, Block: block, conn: c}
+	s := &Stream{Session: session, Block: block, conn: c, retry: make(chan struct{}, 1)}
 	s.cond = sync.NewCond(&s.mu)
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
@@ -91,6 +99,16 @@ func (s *Stream) SetConn(c *Conn) {
 	s.conn = c
 	s.cond.Broadcast()
 	s.mu.Unlock()
+	s.Retry()
+}
+
+// Retry has a stream that waits for its block to be available ask for it
+// again now.
+func (s *Stream) Retry() {
+	select {
+	case s.retry <- struct{}{}:
+	default:
+	}
 }
 
 // Read reads the program's output, the metadata taken out. Each stream
@@ -432,6 +450,15 @@ func (s *Stream) run(ctx context.Context) {
 			var rj *rejected
 			if errors.As(err, &rj) && rj.reason == rejectBusy {
 				sleep(ctx, 300*time.Millisecond)
+				continue
+			}
+			if client.Code(err) == codeUnavailable {
+				// The block is there, and may be back at any time.
+				select {
+				case <-ctx.Done():
+				case <-s.retry:
+				case <-time.After(unavailableWait):
+				}
 				continue
 			}
 			if failed++; failed >= freshTries || ctx.Err() != nil {

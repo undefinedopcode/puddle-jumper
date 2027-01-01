@@ -79,9 +79,10 @@ type rexSession struct {
 	needsSignIn bool           // refused: retrying won't help until Sign In
 
 	// Owners and clipboard writes (rexowners.go).
-	clientID string            // this client's, as the server knows it
-	owners   map[string]string // the blocks' owners, by block
-	taking   map[string]bool   // blocks being taken over
+	clientID string                // this client's, as the server knows it
+	owners   map[string]string     // the blocks' owners, by block
+	down     map[string]*blockDown // the blocks that are unavailable (rexavail.go)
+	taking   map[string]bool       // blocks being taken over
 
 	// The keymap and scripts (rexkeys.go).
 	keymap                     rexKeymap
@@ -267,6 +268,13 @@ func (s *rexSession) events(c *rex.Conn, id string) {
 				block, _ := p["block_id"].(string)
 				owner, _ := p["owner"].(string)
 				s.pj.post(func() { s.setOwner(block, owner) })
+			case "block_availability_changed":
+				p, _ := ev["payload"].(map[string]any)
+				block, _ := p["block_id"].(string)
+				s.pj.post(func() {
+					s.setAvailability(block, obj(p["availability"]))
+					s.fetchView() // a view asked for before this may yet come
+				})
 			case "block_event":
 				p, _ := ev["payload"].(map[string]any)
 				block, _ := p["block_id"].(string)
@@ -758,6 +766,7 @@ func (s *rexSession) sendTheme(p *pane, st *rex.Stream) {
 // dropPane closes a block's pane: the server no longer has it.
 func (s *rexSession) dropPane(block string, p *pane) {
 	delete(s.panes, block)
+	delete(s.down, block)
 	if st := s.streams[block]; st != nil {
 		st.Close()
 		delete(s.streams, block)

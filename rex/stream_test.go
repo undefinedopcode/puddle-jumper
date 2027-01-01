@@ -90,7 +90,13 @@ func blockServer(t *testing.T, answer func(Object) Object) *Conn {
 				return
 			}
 			go func() {
-				wsjson.Write(r.Context(), ws, Object{"type": "response", "id": m["id"], "seq": 0, "payload": answer(m)})
+				re := Object{"type": "response", "id": m["id"], "seq": 0}
+				if a := answer(m); a["error"] != nil {
+					re["error"] = a["error"]
+				} else {
+					re["payload"] = a
+				}
+				wsjson.Write(r.Context(), ws, re)
 			}()
 		}
 	}))
@@ -196,5 +202,34 @@ func TestStreamInputInOrder(t *testing.T) {
 		if len(out) > want.Len() || time.Now().After(end) {
 			t.Fatalf("%d bytes of %d, in order %v; %v columns", len(out), want.Len(), strings.HasPrefix(want.String(), out), w)
 		}
+	}
+}
+
+// A block that is unavailable is asked for again when it may be back, for
+// as long as that takes: not a failure, which ends the stream after a few.
+func TestStreamWaitsForBlock(t *testing.T) {
+	asked := make(chan bool, 64)
+	c := blockServer(t, func(m Object) Object {
+		if m["method"] != "data.connect" {
+			return Object{}
+		}
+		asked <- true
+		return Object{"error": Object{"code": "block_unavailable", "message": "the plugin failed to start", "status": 409}}
+	})
+	s := OpenStream(c, "session:1", "block:1")
+	defer s.Close()
+	for i := range freshTries + 3 {
+		select {
+		case <-asked:
+		case <-time.After(3 * time.Second):
+			t.Fatalf("asked %d times", i)
+		}
+		if len(asked) > 0 {
+			t.Fatal("asked again by itself at once")
+		}
+		s.Retry()
+	}
+	if s.Err() != nil {
+		t.Fatalf("ended: %v", s.Err())
 	}
 }

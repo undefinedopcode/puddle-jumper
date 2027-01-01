@@ -29,7 +29,8 @@ func (s *rexSession) following(block string) bool {
 	return o != "" && s.clientID != "" && o != s.clientID
 }
 
-// ownersFrom reads the blocks' owners from a view's window.
+// ownersFrom reads the blocks' owners, and whether they're available, from
+// a view's window.
 func (s *rexSession) ownersFrom(w map[string]any) {
 	ls, _ := w["layers"].([]any)
 	for _, l := range ls {
@@ -41,6 +42,7 @@ func (s *rexSession) ownersFrom(w map[string]any) {
 			owner, _ := bo["owner"].(string)
 			if id != "" {
 				s.setOwner(id, owner)
+				s.setAvailability(id, obj(bo["availability"]))
 			}
 		}
 	}

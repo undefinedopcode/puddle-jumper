@@ -33,6 +33,7 @@ const (
 	RevTransferWindow = 22 // session.transfer_window
 	RevFS             = 23 // the fs block's upload_begin and download_begin
 	RevIdempotency    = 26 // idempotency_key on creates
+	RevAvailability   = 42 // blocks say when they are unavailable
 )
 
 // Object is a JSON object, as requests take and replies give.
