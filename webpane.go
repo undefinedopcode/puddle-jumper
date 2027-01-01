@@ -187,7 +187,7 @@ func (pj *jumper) newWebPane(loc string) *pane {
 	notes := &webNotifier{pj: pj}
 	z := web.NewZero(web.ZeroOptions{Fetcher: pj.webFetcher(), Theme: pj.theme, Dark: pageDark(pj.theme),
 		Scripts: true, StorageDir: webStorageDir(), Console: webConsole, Audio: webAudio(),
-		Capture: webCapture(), Permissions: pj.webPermissions(), Notifier: notes, Gamepads: webGamepads(), Speech: webSpeech(), Recognizer: webRecognizer(), Credentials: webCredentials(), CredentialPrompt: pj.webCredentialPrompt(), ProtocolHandlers: pj.webProtocolHandlers(), NowPlaying: pj.nowPlaying(), PictureInPicture: pj.pictureInPicture, ChooseFiles: pj.chooseFiles})
+		Capture: webCapture(), Permissions: pj.webPermissions(), Clipboard: pj.pageClipboard(), Notifier: notes, Gamepads: webGamepads(), Speech: webSpeech(), Recognizer: webRecognizer(), Credentials: webCredentials(), CredentialPrompt: pj.webCredentialPrompt(), ProtocolHandlers: pj.webProtocolHandlers(), NowPlaying: pj.nowPlaying(), PictureInPicture: pj.pictureInPicture, ChooseFiles: pj.chooseFiles})
 	p := pj.webPaneFor(z)
 	notes.setPane(p.id)
 	if loc == "" {

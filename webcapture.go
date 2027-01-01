@@ -110,5 +110,16 @@ func permTitle(origin string, names []string) string {
 	if len(names) == 1 && names[0] == "notifications" {
 		return site + " wants to show notifications"
 	}
+	if len(names) == 1 && names[0] == "clipboard-read" {
+		return site + " wants to see what you've copied"
+	}
 	return site + " wants to use your " + strings.Join(names, " and ")
+}
+
+// pageClipboard is the clipboard, for the pages the person lets read it.
+func (pj *jumper) pageClipboard() web.ClipboardReader {
+	if pj.app == nil {
+		return nil // (in tests)
+	}
+	return pj.app
 }
