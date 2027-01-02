@@ -181,8 +181,8 @@ github.com/undefinedopcode/gopher-lua v1.1.2-atlantis.1 h1:v08rFcyVjse4JbO03cSnD
 github.com/undefinedopcode/gopher-lua v1.1.2-atlantis.1/go.mod h1:8/n8q4aaulMaAKm6IB/rpbhpbFXeZyUueE6og7vdCo0=
 github.com/undefinedopcode/wazero v1.12.0-zp.3 h1:fTu31MYnAojVevYAvbzisH1yCLt3UbPj6QWSaxGTh/8=
 github.com/undefinedopcode/wazero v1.12.0-zp.3/go.mod h1:LvKtzl2RqO4gyF27BiXU+nKAjcV8f38U+kP/q2vgxh0=
-github.com/undefinedopcode/zeropoint v0.0.0-20270102124209-64e8558ad7d6 h1:UwH3/YbI/iROUAUFSPnPem4obckL36HqawTtcsMc2bs=
-github.com/undefinedopcode/zeropoint v0.0.0-20270102124209-64e8558ad7d6/go.mod h1:qcvtNOmZ3AVNifKD7d7ZF6CvALpruFWqqLW5wTOEwQI=
+github.com/undefinedopcode/zeropoint v0.0.0-20270102130327-99fd4c48bd60 h1:HKWu7cfZ3V+J7Z11sM7whYOIfLvCNqJkyHhIU5gKdog=
+github.com/undefinedopcode/zeropoint v0.0.0-20270102130327-99fd4c48bd60/go.mod h1:qcvtNOmZ3AVNifKD7d7ZF6CvALpruFWqqLW5wTOEwQI=
 github.com/wlynxg/anet v0.0.5 h1:J3VJGi1gvo0JwZ/P1/Yc/8p63SoW98B5dHkYDmpgvvU=
 github.com/wlynxg/anet v0.0.5/go.mod h1:eay5PRQr7fIVAMbTbchTnO9gG65Hg/uYGdc7mguHxoA=
 github.com/x448/float16 v0.8.4 h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=

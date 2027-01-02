@@ -6,7 +6,7 @@ require (
 	github.com/coder/websocket v1.8.15
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/undefinedopcode/atlantis v0.0.0-20261231235259-c0582efca5c5
-	github.com/undefinedopcode/zeropoint v0.0.0-20270102124209-64e8558ad7d6
+	github.com/undefinedopcode/zeropoint v0.0.0-20270102130327-99fd4c48bd60
 	golang.org/x/crypto v0.61.0
 	golang.org/x/sys v0.51.0
 )
