@@ -15,6 +15,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/coder/websocket"
+
+	"github.com/undefinedopcode/atlantis/pkg/client"
 )
 
 // Terminal streams (atlantis's docs/protocol.md, "Data channel"): a
@@ -24,7 +26,8 @@ import (
 // with Rex's metadata in it (ESC _ rex1;<nonce>;<json> ESC \): the size,
 // the colours, the program exiting. A dropped stream is resumed from the
 // last byte received while the server keeps it; after that a new one
-// starts, with a new snapshot.
+// starts, with a new snapshot. A block that is unavailable (its plugin is
+// down) refuses new streams: they wait for it.
 
 // TerminalProtocol is a terminal stream's subprotocol.
 const TerminalProtocol = "rex.data.terminal.v1"
@@ -39,6 +42,10 @@ const (
 	freshTries = 5        // new streams in a row that may fail
 	rejectBusy = 2        // the server couldn't snapshot yet: try again soon
 	closeGone  = 4000     // the block has gone
+
+	// codeUnavailable refuses a stream of a block whose plugin is down.
+	codeUnavailable = "block_unavailable"
+	unavailableWait = 15 * time.Second // and it's asked for again, if Retry isn't called
 )
 
 // Stream is a terminal block's output and input: a ghostty.Source, give
@@ -69,12 +76,14 @@ type Stream struct {
 	theme   Object // the last colours sent
 	themeAs string // them, to compare
 	cancel  context.CancelFunc
+	out     *outbox       // calls waiting to be sent
+	retry   chan struct{} // the block may be available again
 }
 
 // OpenStream starts streaming a block of a session the connection is
 // attached to. Reads block until the first stream opens.
 func OpenStream(c *Conn, session, block string) *Stream {
-	s := &Stream{Session: session, Block: block, conn: c}
+	s := &Stream{Session: session, Block: block, conn: c, retry: make(chan struct{}, 1)}
 	s.cond = sync.NewCond(&s.mu)
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
@@ -90,6 +99,16 @@ func (s *Stream) SetConn(c *Conn) {
 	s.conn = c
 	s.cond.Broadcast()
 	s.mu.Unlock()
+	s.Retry()
+}
+
+// Retry has a stream that waits for its block to be available ask for it
+// again now.
+func (s *Stream) Retry() {
+	select {
+	case s.retry <- struct{}{}:
+	default:
+	}
 }
 
 // Read reads the program's output, the metadata taken out. Each stream
@@ -236,9 +255,62 @@ func (s *Stream) Err() error {
 	return s.err
 }
 
-// target is a request's session and block, with args.
-func (s *Stream) target(args Object) Object {
-	return Object{"session_id": s.Session, "block_id": s.Block, "args": args}
+// outbox is a stream's calls waiting to go on a connection. Rex runs a
+// block's methods as they arrive, not in order: keys sent before the last
+// were answered could swap. So each waits for the answer to the one
+// before, and input that's waiting goes together.
+type outbox struct {
+	conn  *Conn
+	calls []blockCall
+	busy  bool // one is out, not answered yet
+}
+
+type blockCall struct {
+	method string
+	args   Object
+}
+
+// send calls a method of the stream's block, in order, without waiting.
+func (s *Stream) send(c *Conn, method string, args Object) {
+	s.mu.Lock()
+	if s.out == nil || s.out.conn != c {
+		s.out = &outbox{conn: c} // what waited for an old connection is lost with it
+	}
+	o := s.out
+	joined := false
+	if n := len(o.calls); n > 0 && method == "write" && o.calls[n-1].method == "write" {
+		was, _ := o.calls[n-1].args["data"].(string)
+		more, _ := args["data"].(string)
+		if joined = len(was)+len(more) <= maxWrite; joined {
+			o.calls[n-1].args = Object{"data": was + more}
+		}
+	}
+	if !joined {
+		o.calls = append(o.calls, blockCall{method, args})
+	}
+	if o.busy {
+		s.mu.Unlock()
+		return
+	}
+	o.busy = true
+	s.mu.Unlock()
+	s.sendNext(o)
+}
+
+// sendNext sends the first call waiting, and the next once it's answered
+// (or has failed).
+func (s *Stream) sendNext(o *outbox) {
+	s.mu.Lock()
+	if len(o.calls) == 0 || s.out != o {
+		o.busy = false
+		s.mu.Unlock()
+		return
+	}
+	call := o.calls[0]
+	o.calls = o.calls[1:]
+	s.mu.Unlock()
+	o.conn.Go("block.method", blockMethod(s.Session, s.Block, call.method, call.args),
+		func(Object, error) { s.sendNext(o) })
 }
 
 func (s *Stream) control() *Conn {
@@ -261,7 +333,7 @@ func (s *Stream) Write(p []byte) (int, error) {
 		if n == 0 {
 			n = min(len(rest), maxWrite)
 		}
-		c.Go("com.superlogical.terminal.write", s.target(Object{"data": string(rest[:n])}), nil)
+		s.send(c, "write", Object{"data": string(rest[:n])})
 		rest = rest[n:]
 	}
 	return len(p), nil
@@ -281,8 +353,8 @@ func (s *Stream) Resize(cols, rows, width, height int) error {
 	if same || c == nil {
 		return nil
 	}
-	c.Go("com.superlogical.terminal.resize", s.target(Object{"columns": cols, "rows": rows,
-		"cell_width_px": cw, "cell_height_px": ch}), nil)
+	s.send(c, "resize", Object{"columns": cols, "rows": rows,
+		"cell_width_px": cw, "cell_height_px": ch})
 	return nil
 }
 
@@ -300,7 +372,7 @@ func (s *Stream) SetTheme(fg, bg string, palette []string) {
 		return
 	}
 	if c := s.control(); c != nil {
-		c.Go("com.superlogical.terminal.set_theme", s.target(theme), nil)
+		s.send(c, "set_theme", theme)
 	}
 }
 
@@ -311,11 +383,11 @@ func (s *Stream) resend(c *Conn) {
 	size, theme := s.size, s.theme
 	s.mu.Unlock()
 	if size[0] > 0 && size[1] > 0 {
-		c.Go("com.superlogical.terminal.resize", s.target(Object{"columns": size[0], "rows": size[1],
-			"cell_width_px": size[2], "cell_height_px": size[3]}), nil)
+		s.send(c, "resize", Object{"columns": size[0], "rows": size[1],
+			"cell_width_px": size[2], "cell_height_px": size[3]})
 	}
 	if theme != nil {
-		c.Go("com.superlogical.terminal.set_theme", s.target(theme), nil)
+		s.send(c, "set_theme", theme)
 	}
 }
 
@@ -378,6 +450,15 @@ func (s *Stream) run(ctx context.Context) {
 			var rj *rejected
 			if errors.As(err, &rj) && rj.reason == rejectBusy {
 				sleep(ctx, 300*time.Millisecond)
+				continue
+			}
+			if client.Code(err) == codeUnavailable {
+				// The block is there, and may be back at any time.
+				select {
+				case <-ctx.Done():
+				case <-s.retry:
+				case <-time.After(unavailableWait):
+				}
 				continue
 			}
 			if failed++; failed >= freshTries || ctx.Err() != nil {

@@ -339,6 +339,11 @@ func (pj *jumper) paneView(tb *tab, p *pane) *zp.El {
 	case p.finding != nil:
 		layers = append(layers, pj.findBar(t, p))
 	}
+	if rs != nil {
+		if d := rs.downNow(p.rexBlock); d != nil {
+			layers = append(layers, pj.downNote(t, d))
+		}
+	}
 	return pj.paneFrame(tb, p, t, focused, border, strip, zp.Stack(layers...).Grow(1), wait)
 }
 

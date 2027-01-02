@@ -74,7 +74,7 @@ func (s *rexSession) paneDir(p *pane, done func(dir string)) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		r, err := c.Call(ctx, "com.superlogical.terminal.pwd", rex.Object{"session_id": session, "block_id": block, "args": rex.Object{}})
+		r, err := c.CallBlock(ctx, session, block, "pwd", nil)
 		dir := ""
 		if err == nil {
 			dir, _ = r["pwd"].(string)

@@ -22,6 +22,13 @@ import (
 // atlantis), with nothing of the user's.
 func rexTestServer(t *testing.T) client.Endpoint {
 	t.Helper()
+	ep, _ := rexTestServerWith(t, nil)
+	return ep
+}
+
+// rexTestServerWith runs one with these files beside its init.lua, in dir.
+func rexTestServerWith(t *testing.T, files map[string]string) (client.Endpoint, string) {
+	t.Helper()
 	bin, err := exec.LookPath("atlantis")
 	if err != nil {
 		t.Skip("no atlantis to test against")
@@ -31,6 +38,11 @@ func rexTestServer(t *testing.T) client.Endpoint {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
+	for name, text := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	sock := filepath.Join(dir, "s")
 	cmd := exec.Command(bin, "serve", "-socket", sock, "-listen", "", "-restore=false", "-shell", "/bin/sh",
 		"-state-dir", filepath.Join(dir, "state"), "-config", filepath.Join(dir, "init.lua"))
@@ -46,7 +58,7 @@ func rexTestServer(t *testing.T) client.Endpoint {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	return client.Endpoint{Socket: sock}
+	return client.Endpoint{Socket: sock}, dir
 }
 
 // run types a command line and presses Enter (a pasted newline doesn't

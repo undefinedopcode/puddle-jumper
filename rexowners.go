@@ -29,7 +29,8 @@ func (s *rexSession) following(block string) bool {
 	return o != "" && s.clientID != "" && o != s.clientID
 }
 
-// ownersFrom reads the blocks' owners from a view's window.
+// ownersFrom reads the blocks' owners, and whether they're available, from
+// a view's window.
 func (s *rexSession) ownersFrom(w map[string]any) {
 	ls, _ := w["layers"].([]any)
 	for _, l := range ls {
@@ -41,6 +42,7 @@ func (s *rexSession) ownersFrom(w map[string]any) {
 			owner, _ := bo["owner"].(string)
 			if id != "" {
 				s.setOwner(id, owner)
+				s.setAvailability(id, obj(bo["availability"]))
 			}
 		}
 	}
@@ -149,8 +151,8 @@ func (s *rexSession) readClipboard(block string, id int64) {
 		offset := 0
 		for {
 			// The server keeps a write for a minute, 16 MiB at most.
-			r, err := c.Call(ctx, "com.superlogical.terminal.clipboard_read", rex.Object{"session_id": session, "block_id": block,
-				"args": rex.Object{"id": id, "offset": offset, "max_bytes": 0xf0000}})
+			r, err := c.CallBlock(ctx, session, block, "clipboard_read",
+				rex.Object{"id": id, "offset": offset, "max_bytes": 0xf0000})
 			if err != nil {
 				log.Printf("puddle-jumper: Rex clipboard_read: %v", err)
 				return
