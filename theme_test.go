@@ -54,6 +54,7 @@ func TestBaseTheme(t *testing.T) {
 // terminal scheme's colours.
 func TestSchemeChromeWins(t *testing.T) {
 	home(t)
+	was := zp.DarkTheme
 	pj := testJumper(t)
 	pj.desk, pj.deskOK = breezeLight, true
 	pj.applyTheme()
@@ -65,7 +66,7 @@ func TestSchemeChromeWins(t *testing.T) {
 	if ct.IsLight() || ct.Text.Hex() != "#d0d4d8" || ct.Font != "Noto Sans" || ct.Accent.Hex() != "#3daee9" {
 		t.Fatalf("chrome: light %v text %s font %q accent %s", ct.IsLight(), ct.Text.Hex(), ct.Font, ct.Accent.Hex())
 	}
-	if zp.DarkTheme.Window.Hex() != "#0e0f13" {
+	if zp.DarkTheme != was {
 		t.Fatal("DarkTheme written through")
 	}
 }
